@@ -516,8 +516,7 @@ fn finalize(cells: &mut Vec<Cell>) -> HashMap<String, String> {
                 None => (),
             },
             Cell::Hole { var_name, .. } => {
-                paths
-                    .insert(var_name.clone(), "<<<previous step>>>".to_owned());
+                paths.insert(var_name.clone(), "$todo".to_owned());
             }
             Cell::Choice { .. } => (),
         }
