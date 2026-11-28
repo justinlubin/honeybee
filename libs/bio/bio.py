@@ -693,6 +693,132 @@ def bwa_mem(
 
 
 @Input
+class Tutorial:
+    """TUTORIAL: Percent-Valued Phenotype Cell Assay
+
+    A hypothetical cell-based assay that gives you percent-valued information
+    (_e.g._ percent of cells meeting some criterion in a population)"""
+
+
+@Output(
+    phase=1,
+    phase_description="Statistical test",
+)
+class TutorialCompare:
+    """TUTORIAL: Compare Phenotypes in Conditions
+
+    The goal of this step is to compare the phenotypes of two conditions of
+    cells (_e.g._ to determine if the average of one is higher than the average
+    of another)."""
+
+    path: str
+
+
+@Output(
+    phase=0,
+    phase_description="Loading and pre-processing",
+)
+class TutorialTable:
+    """@intermediate:Data table operations
+
+    The goal of this step is to process a data table of percent-valued assay labels."""
+
+    path: str
+
+    logit: bool
+
+
+@Function(
+    "in.logit = true",
+    search=False,
+)
+def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
+    """Welch's t-test
+
+    Runs a 2-sample, unpaired
+    [Welch's unequal variances _t_-test](https://en.wikipedia.org/wiki/Welch%27s_t-test),
+    which tests whether two samples have equal means. This test does
+    not assume that the samples have equal variances, but it does
+    assume that the difference in their means is normally distributed.
+    Therefore, to use this test on percent-valued data, you will need to
+    [logit-transform](https://en.wikipedia.org/wiki/Logit) the data."""
+
+    # TODO: here
+    pass
+
+
+@Function(
+    "in.logit = false",
+    search=False,
+)
+def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
+    """Mann-Whitney U-test
+
+    Runs a 2-sample, unpaired
+    [Mann-Whitney _U_-test](https://en.wikipedia.org/wiki/Welch%27s_t-test),
+    which tests whether a random sample from one distribution is likely to
+    be larger than a random sample from another. In practice, this is commonly
+    interpreted as a test of whether the distributions have equal medians, but
+    this is only true with
+    [further assumptions](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test#Assumptions_and_formal_statement_of_hypotheses).
+
+    The Mann-Whitney U-test is _nonparametric_: it does not assume that the samples
+    are drawn from any particular distribution, so there is no need to transform
+    data before using this test."""
+
+    # TODO: here
+    pass
+
+
+@Function(
+    "P_Tutorial {}",
+    "ret.logit = false",
+    search=False,
+)
+def tutorial_load(__hb_ret: TutorialTable):
+    """Load assay data from CSV
+
+    This step loads the assay data from the data sheet."""
+
+    # PARAMETER: Path to data CSV
+    DATA_SHEET = "data.csv"
+
+    (
+        pl.read_csv(DATA_SHEET)
+        .with_columns(
+            value=pl.col("percent"),
+        )
+        .write_csv(
+            f"{__hb_ret}/data.csv",
+        )
+    )
+
+
+@Function(
+    "in.logit = false",
+    "ret.logit = true",
+    search=False,
+)
+def tutorial_logit(__hb_in: TutorialTable, __hb_ret: TutorialTable):
+    """Logit transformation
+
+    This step [logit-transforms](https://en.wikipedia.org/wiki/Logit)
+    the data. Percentile data is commonly assumed normal distributed once
+    logit-transformed, which makes this transformation suitable for downstream
+    use in a _t_-test."""
+
+    (
+        pl.read_csv(f"{__hb_in}/data.csv")
+        .with_columns(
+            value=(pl.col("value") / (1 - pl.col("value"))).log(),
+        )
+        .write_csv(
+            f"{__hb_ret}/data.csv",
+        )
+    )
+
+
+@Input
 class RnaSeq:
     """RNA-seq (bulk)
 
