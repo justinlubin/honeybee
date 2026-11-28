@@ -7,6 +7,7 @@ import altair as alt
 import sklearn.cluster as skclust
 import sklearn.decomposition as skdec
 from IPython.display import display
+import scipy.stats as st
 
 from honey_lang import Function, Helper, Input, Output, initialize, log
 
@@ -735,7 +736,7 @@ class TutorialTable:
 def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
     """Welch's t-test
 
-    Runs a 2-sample, unpaired
+    Runs a two-sided, 2-sample, unpaired
     [Welch's unequal variances _t_-test](https://en.wikipedia.org/wiki/Welch%27s_t-test),
     which tests whether two samples have equal means. This test does
     not assume that the samples have equal variances, but it does
@@ -743,8 +744,38 @@ def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
     Therefore, to use this test on percent-valued data, you will need to
     [logit-transform](https://en.wikipedia.org/wiki/Logit) the data."""
 
-    # TODO: here
-    pass
+    data = pl.read_csv(f"{__hb_in.path}/data.csv")
+    rows = []
+    for (c1,), g1 in data.group_by("condition", maintain_order=True):
+        for (c2,), g2 in data.group_by("condition", maintain_order=True):
+            if c1 == c2:
+                continue
+
+            res = st.mannwhitneyu(
+                g1["value"],
+                g2["value"],
+                alternative="two-sided",
+            )
+
+            rows.append(
+                {
+                    "treatment_condition": c1,
+                    "control_condition": c2,
+                    "pval": res.pvalue,
+                    "u": res.statistic,
+                    "treatment_median": g1["value"].median(),
+                    "control_median": g2["value"].median(),
+                }
+            )
+
+    (
+        pl.DataFrame(
+            rows,
+            orient="row",
+        ).write_csv(
+            f"{__hb_ret.path}/results.csv",
+        )
+    )
 
 
 @Function(
@@ -754,8 +785,8 @@ def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
 def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
     """Mann-Whitney U-test
 
-    Runs a 2-sample, unpaired
-    [Mann-Whitney _U_-test](https://en.wikipedia.org/wiki/Welch%27s_t-test),
+    Runs a two-sided, 2-sample, unpaired
+    [Mann-Whitney _U_-test](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test),
     which tests whether a random sample from one distribution is likely to
     be larger than a random sample from another. In practice, this is commonly
     interpreted as a test of whether the distributions have equal medians, but
@@ -766,8 +797,37 @@ def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
     are drawn from any particular distribution, so there is no need to transform
     data before using this test."""
 
-    # TODO: here
-    pass
+    data = pl.read_csv(f"{__hb_in.path}/data.csv")
+    rows = []
+    for (c1,), g1 in data.group_by("condition", maintain_order=True):
+        for (c2,), g2 in data.group_by("condition", maintain_order=True):
+            if c1 == c2:
+                continue
+
+            res = st.ttest_ind(
+                g1["value"], g2["value"], equal_var=False, alternative="two-sided"
+            )
+
+            rows.append(
+                {
+                    "treatment_condition": c1,
+                    "control_condition": c2,
+                    "pval": res.pvalue,
+                    "t": res.statistic,
+                    "df": res.df,
+                    "treatment_mean": g1["value"].mean(),
+                    "control_mean": g2["value"].mean(),
+                }
+            )
+
+    (
+        pl.DataFrame(
+            rows,
+            orient="row",
+        ).write_csv(
+            f"{__hb_ret.path}/results.csv",
+        )
+    )
 
 
 @Function(
@@ -789,7 +849,7 @@ def tutorial_load(__hb_ret: TutorialTable):
             value=pl.col("percent"),
         )
         .write_csv(
-            f"{__hb_ret}/data.csv",
+            f"{__hb_ret.path}/data.csv",
         )
     )
 
@@ -808,12 +868,12 @@ def tutorial_logit(__hb_in: TutorialTable, __hb_ret: TutorialTable):
     use in a _t_-test."""
 
     (
-        pl.read_csv(f"{__hb_in}/data.csv")
+        pl.read_csv(f"{__hb_in.path}/data.csv")
         .with_columns(
             value=(pl.col("value") / (1 - pl.col("value"))).log(),
         )
         .write_csv(
-            f"{__hb_ret}/data.csv",
+            f"{__hb_ret.path}/data.csv",
         )
     )
 
