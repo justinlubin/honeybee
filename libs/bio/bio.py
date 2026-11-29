@@ -148,7 +148,10 @@ class SeqReads:
     type: str
 
 
-@Output
+@Output(
+    phase=1,
+    phase_description="Read Quantification",
+)
 class SeqAlignment:
     """@intermediate:Sequence alignment
 
@@ -316,7 +319,7 @@ def cutadapt(__hb_reads: SeqReads, __hb_ret: SeqReads):
 
     # Run cutadapt for each sample in the sample sheet
     for sample in sample_sheet.rows(named=True):
-        # --cores number of cores, -m 1 remove reads <1, -a forward adapter
+        # --cores number of cores, -m 1 remove reads <1 nt, -a forward adapter
         # -A reverse adapter, -o forward output, -o reverse output
         bash(f"""
             uv run cutadapt
@@ -1716,6 +1719,7 @@ def create_star_index(__hb_ret: StarIndex):
     "reads.long = false",
     "reads.type = 'rna'",
     "ret.bootstrapped = false",
+    use="a fast alignment-free quantifier",
     google_scholar_id="15817796957364212470",
     pmid="27043002",
     citation="NL Bray, H Pimentel, P Melsted and L Pachter, Near optimal "
@@ -1861,6 +1865,7 @@ def kallisto_bootstrap(
     "reads.long = false",
     "reads.type = 'rna'",
     "ret.bootstrapped = false",
+    use="a fast alignment-free quantifier",
     google_scholar_id="11462947284863466602",
     pmid="28263959",
     citation="Patro, R., Duggal, G., Love, M. I., Irizarry, R. A., & "
@@ -2036,6 +2041,7 @@ def star(
 
 @Function(
     "data.bootstrapped = false",
+    use="faster (minutes), gives you just the information you need",
     google_scholar_id="5898741618830664005",
     pmid="26925227",
     citation="Soneson C, Love MI, Robinson MD (2015). Differential analyses "
@@ -2054,7 +2060,7 @@ def tximport(__hb_data: TranscriptMatrices, __hb_ret: GeneMatrices):
     same gene together for gene-level downstream analysis.
 
     **Note:** This choice will force you to select an **alignment-free**
-    quantification method like kallisto or Salmon!**"""
+    quantification method like kallisto or Salmon!"""
 
     # Load the sample sheet
     sample_sheet = pl.read_csv(f"{shared()}/sample_sheet.csv")
@@ -2075,6 +2081,7 @@ def tximport(__hb_data: TranscriptMatrices, __hb_ret: GeneMatrices):
 @Function(
     "align.type = 'rna'",
     "align.compressed = true",
+    use="much slower (days), also gives you an alignment you can look at",
     pmid="24227677",
     citation="Liao Y, Smyth GK and Shi W (2014). featureCounts: an efficient "
     "general purpose program for assigning sequence reads to genomic features. "
@@ -2096,7 +2103,7 @@ def featureCounts(__hb_align: SeqAlignment, __hb_ret: GeneMatrices):
     ambiguous which gene they came from).
 
     **Note:** This choice will force you to select an **alignment-based**
-    quantification method like STAR!**"""
+    quantification method like STAR!"""
 
     # PARAMETER: The number of cores to use
     CORES = 4
@@ -2294,7 +2301,7 @@ def any_differentially_expressed_genes(
     __hb_data: DifferentialGeneExpression,
     __hb_ret: AnyDifferentiallyExpressedGenes,
 ):
-    """List genes differentially expressed in any comparison
+    """Collect genes differentially expressed in any comparison
 
     This code filters your list of genes into just the genes that are
     differentially expressed in at least one comparison against a control.
@@ -2654,10 +2661,10 @@ def sleuth(__hb_data: TranscriptMatrices, __hb_ret: DifferentialGeneExpression):
     # Get the species (e.g. homo_sapiens)
     species = sample_sheet["species"].unique().item()
 
-    # Run sleuth
+    # Run sleuth (cores=1 to avoid running out of memory)
     bash(f"""
         Rscript environment/sleuth.r
-            --cores={CORES}
+            --cores=1
             --gene_metadata={shared()}/{species}/gene_metadata.csv
             --tx2gene={shared()}/{species}/tx2gene.csv
             --sample_sheet={shared()}/sample_sheet.csv
