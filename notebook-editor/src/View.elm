@@ -284,7 +284,7 @@ goalSpecification model =
                 (model.library.types
                     |> List.filter
                         (\( name, _ ) ->
-                            List.member name model.goalSuggestions
+                            not model.sound || List.member name model.goalSuggestions
                         )
                 )
                 "Choose a goal…"
@@ -394,6 +394,13 @@ codePanel model fraction =
 
                                         Nothing ->
                                             Nothing
+                                , done =
+                                    case status.output of
+                                        Just _ ->
+                                            True
+
+                                        Nothing ->
+                                            False
                                 }
                                 c
                         )
@@ -406,6 +413,7 @@ cell :
     { lastChoiceIndex : Maybe Int
     , index : Int
     , diff : Maybe ( Cell.Cell, Cell.Cell )
+    , done : Bool
     }
     -> Cell.Cell
     -> Html Msg
@@ -413,7 +421,16 @@ cell ctx c =
     case c of
         Cell.Code cc ->
             section
-                [ A.class "cell", A.class "code-cell" ]
+                ((if ctx.index == 0 && ctx.done then
+                    [ A.id "active-choice-cell" ]
+
+                  else
+                    []
+                 )
+                    ++ [ A.class "cell"
+                       , A.class "code-cell"
+                       ]
+                )
                 [ details
                     (if cc.openWhenEditing then
                         [ A.attribute "open" "" ]
@@ -562,14 +579,15 @@ choice sound highestPhase activeHelp status =
                 , h2 [] [ text "All done!" ]
                 , div [ A.class "markdown" ]
                     [ p [] [ text "You have completed all the choices you need to make." ]
-                    , p [] [ text "Here’s what to do next:" ]
-                    , ol []
-                        [ li [] [ text "Download the notebook using the button below." ]
-                        , li [] [ text "Open the notebook in Jupyter Lab." ]
-                        , li [] [ text "Set the parameter variables at the top of the notebook." ]
-                        , li [] [ text "Fill out any necessary sample sheets in a spreadsheet editor." ]
-                        , li [] [ text "Run the code on your data!" ]
-                        ]
+
+                    -- , p [] [ text "Here’s what to do next:" ]
+                    -- , ol []
+                    --     [ li [] [ text "Download the notebook using the button below." ]
+                    --     , li [] [ text "Open the notebook in Jupyter Lab." ]
+                    --     , li [] [ text "Set the parameter variables at the top of the notebook." ]
+                    --     , li [] [ text "Fill out any necessary sample sheets in a spreadsheet editor." ]
+                    --     , li [] [ text "Run the code on your data!" ]
+                    --     ]
                     ]
                 ]
             , footer =

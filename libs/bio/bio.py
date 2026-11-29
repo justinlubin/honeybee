@@ -731,6 +731,7 @@ class TutorialTable:
 
 @Function(
     "in.logit = true",
+    use="to compare means",
     search=False,
 )
 def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
@@ -751,9 +752,10 @@ def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
             if c1 == c2:
                 continue
 
-            res = st.mannwhitneyu(
+            res = st.ttest_ind(
                 g1["value"],
                 g2["value"],
+                equal_var=False,
                 alternative="two-sided",
             )
 
@@ -762,9 +764,10 @@ def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
                     "treatment_condition": c1,
                     "control_condition": c2,
                     "pval": res.pvalue,
-                    "u": res.statistic,
-                    "treatment_median": g1["value"].median(),
-                    "control_median": g2["value"].median(),
+                    "t": res.statistic,
+                    "df": res.df,
+                    "treatment_mean": g1["value"].mean(),
+                    "control_mean": g2["value"].mean(),
                 }
             )
 
@@ -780,6 +783,7 @@ def tutorial_ttest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
 
 @Function(
     "in.logit = false",
+    use="to compare medians",
     search=False,
 )
 def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
@@ -804,8 +808,10 @@ def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
             if c1 == c2:
                 continue
 
-            res = st.ttest_ind(
-                g1["value"], g2["value"], equal_var=False, alternative="two-sided"
+            res = st.mannwhitneyu(
+                g1["value"],
+                g2["value"],
+                alternative="two-sided",
             )
 
             rows.append(
@@ -813,10 +819,9 @@ def tutorial_utest(__hb_in: TutorialTable, __hb_ret: TutorialCompare):
                     "treatment_condition": c1,
                     "control_condition": c2,
                     "pval": res.pvalue,
-                    "t": res.statistic,
-                    "df": res.df,
-                    "treatment_mean": g1["value"].mean(),
-                    "control_mean": g2["value"].mean(),
+                    "u": res.statistic,
+                    "treatment_median": g1["value"].median(),
+                    "control_median": g2["value"].median(),
                 }
             )
 
