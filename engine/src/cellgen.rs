@@ -28,6 +28,7 @@ pub struct MetadataChoice {
 pub struct FunctionChoice {
     pub function_title: String,
     pub function_description: Option<String>,
+    pub function_name: String,
     pub code: Option<String>,
     pub metadata_choices: Vec<MetadataChoice>,
     pub info: Option<toml::Table>,
@@ -495,10 +496,13 @@ fn path_format(number_id: usize, function_name: &str) -> String {
     format!("output/{:03}-{}", number_id * 10, function_name)
 }
 
-fn finalize(cells: &mut Vec<Cell>) -> HashMap<String, String> {
+fn finalize(cells: &mut Vec<Cell>, sound: bool) -> HashMap<String, String> {
     let mut paths = HashMap::new();
 
-    cells.sort_by_key(|c| (c.priority(), c.phase()));
+    if sound {
+        cells.sort_by_key(|c| (c.priority(), c.phase()));
+    }
+
     let mut i = 0;
     for c in cells {
         match c {
@@ -525,7 +529,7 @@ fn finalize(cells: &mut Vec<Cell>) -> HashMap<String, String> {
     paths
 }
 
-pub fn exp(library: &Library, e: &Exp) -> Vec<Cell> {
+pub fn exp(library: &Library, e: &Exp, sound: bool) -> Vec<Cell> {
     let mut ctx = Context {
         library,
         cells: vec![],
@@ -542,7 +546,7 @@ pub fn exp(library: &Library, e: &Exp) -> Vec<Cell> {
 
     let mut cells = ctx.cells;
 
-    let paths = finalize(&mut cells);
+    let paths = finalize(&mut cells, sound);
 
     for cell in &mut cells {
         match cell {
@@ -640,6 +644,7 @@ fn collate_choices(
                     FunctionChoice {
                         function_title,
                         function_description,
+                        function_name: f.name.0.clone(),
                         code: f_sig
                             .info_string("code")
                             .map(|s| make_code_preview(&s)),
@@ -691,6 +696,7 @@ pub fn fill(
     lib: &Library,
     choices: &Vec<top_down::TopDownStep<ParameterizedFunction>>,
     mut cells: Vec<Cell>,
+    sound: bool,
 ) -> Result<Vec<Cell>, String> {
     let mut collated_choices = collate_choices(lib, choices)?;
     for cell in &mut cells {
@@ -723,7 +729,7 @@ pub fn fill(
         }
     }
 
-    let _ = finalize(&mut cells);
+    let _ = finalize(&mut cells, sound);
 
     Ok(cells)
 }

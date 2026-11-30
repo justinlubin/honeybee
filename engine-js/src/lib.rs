@@ -146,10 +146,15 @@ fn send_message() -> Result<JsValue, String> {
         cells: cellgen::fill(
             &state.library,
             &options,
-            cellgen::exp(&state.library, &work_exp),
+            cellgen::exp(&state.library, &work_exp, state.sound),
+            state.sound,
         )?,
         output: if state.controller.valid() {
-            Some(codegen::jupyter_notebook(&state.library, &work_exp))
+            Some(codegen::jupyter_notebook(
+                &state.library,
+                &work_exp,
+                state.sound,
+            ))
         } else {
             None
         },

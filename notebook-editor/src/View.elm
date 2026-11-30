@@ -734,155 +734,159 @@ functionChoice ctx fc =
             Util.at fc.selectedMetadataChoice fc.metadataChoices
                 |> Maybe.map (\mc -> mc.choiceIndex)
     in
-    li [ A.classList [ ( "selected", ctx.selected ) ] ]
-        [ label []
-            [ input
-                [ A.name "function-choice"
-                , A.type_ "radio"
-                , A.checked ctx.selected
-                , E.onClick <|
-                    UserSelectedFunction
-                        { cellIndex = ctx.cellIndex }
-                        ctx.functionIndex
-                        maybePbnChoiceIndex
+    if String.startsWith "F_" fc.functionName then
+        text ""
+
+    else
+        li [ A.classList [ ( "selected", ctx.selected ) ] ]
+            [ label []
+                [ input
+                    [ A.name "function-choice"
+                    , A.type_ "radio"
+                    , A.checked ctx.selected
+                    , E.onClick <|
+                        UserSelectedFunction
+                            { cellIndex = ctx.cellIndex }
+                            ctx.functionIndex
+                            maybePbnChoiceIndex
+                    ]
+                    []
+                , strong [] [ text fc.functionTitle ]
+                , case fc.use of
+                    Just use ->
+                        span
+                            [ A.class "use" ]
+                            [ text " "
+                            , inlineMarkdown [] use
+                            ]
+
+                    Nothing ->
+                        text ""
                 ]
-                []
-            , strong [] [ text fc.functionTitle ]
-            , case fc.use of
-                Just use ->
-                    span
-                        [ A.class "use" ]
-                        [ text " "
-                        , inlineMarkdown [] use
+            , ul [ A.class "tool-search-info" ] <|
+                List.concat
+                    [ if fc.search then
+                        let
+                            searchEngineQuery =
+                                fc.functionTitle ++ " bioinformatics"
+                        in
+                        [ li []
+                            [ img [ A.src "assets/google.webp" ] []
+                            , a
+                                [ A.href (searchEngineUrl Google searchEngineQuery) ]
+                                [ text "Google" ]
+                            ]
+                        , li []
+                            [ img [ A.src "assets/duckduckgo.png" ] []
+                            , a
+                                [ A.href (searchEngineUrl DuckDuckGo searchEngineQuery) ]
+                                [ text "DuckDuckGo" ]
+                            ]
+                        ]
+
+                      else
+                        []
+                    , case fc.pmid of
+                        Just pmid ->
+                            [ li []
+                                [ img [ A.src "assets/nih.png" ] []
+                                , a
+                                    [ A.href <|
+                                        "https://pubmed.ncbi.nlm.nih.gov/"
+                                            ++ pmid
+                                            ++ "/"
+                                    ]
+                                    [ text "Original Paper" ]
+                                ]
+                            ]
+
+                        Nothing ->
+                            []
+                    , case fc.googleScholarId of
+                        Just gsid ->
+                            [ li []
+                                [ img [ A.src "assets/google_scholar.png" ] []
+                                , a
+                                    [ A.href <| "https://scholar.google.com/scholar?cites=" ++ gsid ]
+                                    [ text "Papers Using This Tool" ]
+                                ]
+                            ]
+
+                        Nothing ->
+                            []
+                    ]
+            , case fc.functionDescription of
+                Just desc ->
+                    details
+                        []
+                        [ summary [] [ text "More info…" ]
+                        , div []
+                            [ markdown [] desc
+                            , if List.isEmpty fc.hyperparameters then
+                                text ""
+
+                              else
+                                details []
+                                    [ summary [] [ text "Parameters you’ll need to set…" ]
+                                    , div [ A.class "markdown" ]
+                                        [ p []
+                                            [ text "Once you download your script, you will need to set the following parameters at the top of the file:"
+                                            ]
+                                        , ul []
+                                            (List.map
+                                                (\h ->
+                                                    li []
+                                                        [ code [] [ text h.name ]
+                                                        , text <|
+                                                            ": "
+                                                                ++ h.comment
+                                                                ++ " (default: "
+                                                                ++ h.default
+                                                                ++ ")"
+                                                        ]
+                                                )
+                                                fc.hyperparameters
+                                            )
+                                        ]
+                                    ]
+                            , case fc.citation of
+                                Just citation ->
+                                    details [] <|
+                                        [ summary [] [ text "Citation information..." ]
+                                        , div [ A.class "markdown" ] <|
+                                            [ p [] [ text "If you use this tool, please cite:" ]
+                                            , blockquote [] [ text citation ]
+                                            ]
+                                                ++ (case fc.additionalCitations of
+                                                        Just acs ->
+                                                            [ p [] [ text "Please also cite:" ]
+                                                            ]
+                                                                ++ List.map
+                                                                    (\c ->
+                                                                        blockquote
+                                                                            []
+                                                                            [ text c ]
+                                                                    )
+                                                                    acs
+
+                                                        Nothing ->
+                                                            []
+                                                   )
+                                        ]
+
+                                Nothing ->
+                                    text ""
+                            , if List.length fc.metadataChoices > 1 then
+                                text "TODO"
+
+                              else
+                                text ""
+                            ]
                         ]
 
                 Nothing ->
                     text ""
             ]
-        , ul [ A.class "tool-search-info" ] <|
-            List.concat
-                [ if fc.search then
-                    let
-                        searchEngineQuery =
-                            fc.functionTitle ++ " bioinformatics"
-                    in
-                    [ li []
-                        [ img [ A.src "assets/google.webp" ] []
-                        , a
-                            [ A.href (searchEngineUrl Google searchEngineQuery) ]
-                            [ text "Google" ]
-                        ]
-                    , li []
-                        [ img [ A.src "assets/duckduckgo.png" ] []
-                        , a
-                            [ A.href (searchEngineUrl DuckDuckGo searchEngineQuery) ]
-                            [ text "DuckDuckGo" ]
-                        ]
-                    ]
-
-                  else
-                    []
-                , case fc.pmid of
-                    Just pmid ->
-                        [ li []
-                            [ img [ A.src "assets/nih.png" ] []
-                            , a
-                                [ A.href <|
-                                    "https://pubmed.ncbi.nlm.nih.gov/"
-                                        ++ pmid
-                                        ++ "/"
-                                ]
-                                [ text "Original Paper" ]
-                            ]
-                        ]
-
-                    Nothing ->
-                        []
-                , case fc.googleScholarId of
-                    Just gsid ->
-                        [ li []
-                            [ img [ A.src "assets/google_scholar.png" ] []
-                            , a
-                                [ A.href <| "https://scholar.google.com/scholar?cites=" ++ gsid ]
-                                [ text "Papers Using This Tool" ]
-                            ]
-                        ]
-
-                    Nothing ->
-                        []
-                ]
-        , case fc.functionDescription of
-            Just desc ->
-                details
-                    []
-                    [ summary [] [ text "More info…" ]
-                    , div []
-                        [ markdown [] desc
-                        , if List.isEmpty fc.hyperparameters then
-                            text ""
-
-                          else
-                            details []
-                                [ summary [] [ text "Parameters you’ll need to set…" ]
-                                , div [ A.class "markdown" ]
-                                    [ p []
-                                        [ text "Once you download your script, you will need to set the following parameters at the top of the file:"
-                                        ]
-                                    , ul []
-                                        (List.map
-                                            (\h ->
-                                                li []
-                                                    [ code [] [ text h.name ]
-                                                    , text <|
-                                                        ": "
-                                                            ++ h.comment
-                                                            ++ " (default: "
-                                                            ++ h.default
-                                                            ++ ")"
-                                                    ]
-                                            )
-                                            fc.hyperparameters
-                                        )
-                                    ]
-                                ]
-                        , case fc.citation of
-                            Just citation ->
-                                details [] <|
-                                    [ summary [] [ text "Citation information..." ]
-                                    , div [ A.class "markdown" ] <|
-                                        [ p [] [ text "If you use this tool, please cite:" ]
-                                        , blockquote [] [ text citation ]
-                                        ]
-                                            ++ (case fc.additionalCitations of
-                                                    Just acs ->
-                                                        [ p [] [ text "Please also cite:" ]
-                                                        ]
-                                                            ++ List.map
-                                                                (\c ->
-                                                                    blockquote
-                                                                        []
-                                                                        [ text c ]
-                                                                )
-                                                                acs
-
-                                                    Nothing ->
-                                                        []
-                                               )
-                                    ]
-
-                            Nothing ->
-                                text ""
-                        , if List.length fc.metadataChoices > 1 then
-                            text "TODO"
-
-                          else
-                            text ""
-                        ]
-                    ]
-
-            Nothing ->
-                text ""
-        ]
 
 
 controlPanel : Model -> Float -> Html Msg

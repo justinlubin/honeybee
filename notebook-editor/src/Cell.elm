@@ -20,6 +20,7 @@ type alias Hyperparameter =
 type alias FunctionChoice =
     { functionTitle : String
     , functionDescription : Maybe String
+    , functionName : String
     , code : Maybe String
     , metadataChoices : List MetadataChoice
     , selectedMetadataChoice : Int

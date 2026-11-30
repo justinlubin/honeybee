@@ -80,6 +80,7 @@ decodeFunctionChoice =
     D.succeed FunctionChoice
         |> P.required "function_title" D.string
         |> P.required "function_description" (D.nullable D.string)
+        |> P.required "function_name" D.string
         |> P.required "code" (D.nullable D.string)
         |> P.required "metadata_choices" (D.list decodeMetadataChoice)
         |> P.hardcoded 0

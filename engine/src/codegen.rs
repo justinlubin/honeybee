@@ -25,7 +25,7 @@ pub trait Codegen {
 pub fn plain_text_notebook(lib: &Library, e: &Exp) -> String {
     let mut ret = "".to_owned();
 
-    let cells = cellgen::exp(lib, e);
+    let cells = cellgen::exp(lib, e, true);
 
     for cell in cells {
         ret += &match cell {
@@ -79,8 +79,8 @@ fn get_name(lib: &Library) -> Option<&str> {
     lib.config.as_ref()?.get("name")?.as_str()
 }
 
-pub fn jupyter_notebook(lib: &Library, e: &Exp) -> String {
-    let mut cells: Vec<ipynb::Cell> = cellgen::exp(lib, e)
+pub fn jupyter_notebook(lib: &Library, e: &Exp, sound: bool) -> String {
+    let mut cells: Vec<ipynb::Cell> = cellgen::exp(lib, e, sound)
         .into_iter()
         .enumerate()
         .flat_map(|(i, cell)| match cell {
@@ -218,7 +218,7 @@ impl JupyterNotebook {
 
 impl Codegen for JupyterNotebook {
     fn exp(&self, e: &Exp) -> Result<String, String> {
-        Ok(jupyter_notebook(&self.library, &e))
+        Ok(jupyter_notebook(&self.library, &e, true))
     }
 }
 
