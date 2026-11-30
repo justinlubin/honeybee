@@ -324,12 +324,12 @@ strong {
 
 .code-cell summary {
   /* background-color: yellow; */
-  /* margin-bottom: 10px; */
+  margin-bottom: 10px;
   cursor: pointer;
 }
 
 .code-cell h2 {
-  display: inline-block;
+  display: inline;
 }
 
 .code-cell details:not([open]) h2 {
