@@ -39,6 +39,7 @@ fn handle(
     >,
     decider_message: &DeciderMessage,
 ) -> Result<ProviderMessage, Error> {
+    let sound = true; // TODO: may need to adjust this
     match decider_message {
         DeciderMessage::WorkingExpression => Ok(ProviderMessage::WorkingExpression(
             unparse::exp(controller.working_expression()).unwrap(),
@@ -48,7 +49,8 @@ fn handle(
             let function_choices = cellgen::fill(
                 library,
                 &options,
-                cellgen::exp(&library, &controller.working_expression()),
+                cellgen::exp(&library, &controller.working_expression(), sound),
+                sound,
             )
             .unwrap()
             .into_iter()

@@ -960,7 +960,7 @@ class StarIndex:
     phase_description="Read Quantification",
 )
 class TranscriptMatrices:
-    """Tally reads mapping to transcripts
+    """@intermediate:Tally reads mapping to transcripts
 
     This step outputs two tables: one with read counts, and one with
     transcripts-per-million (TPM) abundance for each of your samples. Each row
@@ -1008,7 +1008,7 @@ class TranscriptMatrices:
     phase_description="Read Quantification",
 )
 class GeneMatrices:
-    """Tally reads mapping to genes
+    """@intermediate:Tally reads mapping to genes
 
     This step outputs two tables: one with read counts, and one with
     transcripts-per-million (TPM) abundance for each of your samples. Each row
@@ -1046,7 +1046,7 @@ class GeneMatrices:
     phase_description="Downstream Analysis",
 )
 class DifferentialGeneExpression:
-    """Test for differential gene expression
+    """@intermediate:Test for differential gene expression
 
     The goal of this step is to assign a score (like a _p_-value) to each gene
     that ranks how differentially expressed it is between two conditions.
