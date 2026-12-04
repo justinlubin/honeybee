@@ -6020,17 +6020,19 @@ var $author$project$Cell$ChoiceCell = F6(
 	});
 var $author$project$Cell$FunctionChoice = function (functionTitle) {
 	return function (functionDescription) {
-		return function (code) {
-			return function (metadataChoices) {
-				return function (selectedMetadataChoice) {
-					return function (googleScholarId) {
-						return function (citation) {
-							return function (additionalCitations) {
-								return function (hyperparameters) {
-									return function (use) {
-										return function (pmid) {
-											return function (search) {
-												return {additionalCitations: additionalCitations, citation: citation, code: code, functionDescription: functionDescription, functionTitle: functionTitle, googleScholarId: googleScholarId, hyperparameters: hyperparameters, metadataChoices: metadataChoices, pmid: pmid, search: search, selectedMetadataChoice: selectedMetadataChoice, use: use};
+		return function (functionName) {
+			return function (code) {
+				return function (metadataChoices) {
+					return function (selectedMetadataChoice) {
+						return function (googleScholarId) {
+							return function (citation) {
+								return function (additionalCitations) {
+									return function (hyperparameters) {
+										return function (use) {
+											return function (pmid) {
+												return function (search) {
+													return {additionalCitations: additionalCitations, citation: citation, code: code, functionDescription: functionDescription, functionName: functionName, functionTitle: functionTitle, googleScholarId: googleScholarId, hyperparameters: hyperparameters, metadataChoices: metadataChoices, pmid: pmid, search: search, selectedMetadataChoice: selectedMetadataChoice, use: use};
+												};
 											};
 										};
 									};
@@ -6192,13 +6194,17 @@ var $author$project$Incoming$decodeFunctionChoice = A4(
 										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 										A3(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-											'function_description',
-											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+											'function_name',
+											$elm$json$Json$Decode$string,
 											A3(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'function_title',
-												$elm$json$Json$Decode$string,
-												$elm$json$Json$Decode$succeed($author$project$Cell$FunctionChoice)))))))))))));
+												'function_description',
+												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+												A3(
+													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+													'function_title',
+													$elm$json$Json$Decode$string,
+													$elm$json$Json$Decode$succeed($author$project$Cell$FunctionChoice))))))))))))));
 var $elm$json$Json$Decode$map6 = _Json_map6;
 var $author$project$Incoming$decodeChoiceCell = A7(
 	$elm$json$Json$Decode$map6,
@@ -6656,7 +6662,7 @@ var $elm$core$Result$toMaybe = function (result) {
 		return $elm$core$Maybe$Nothing;
 	}
 };
-var $author$project$Version$build = 'e466018';
+var $author$project$Version$build = 'cc96970';
 var $elm$core$Debug$toString = _Debug_toString;
 var $author$project$Update$encodeMsg = function (msg) {
 	return $elm$json$Json$Encode$string(
@@ -9172,11 +9178,16 @@ var $author$project$View$cell = F2(
 			var cc = c.a;
 			return A2(
 				$elm$html$Html$section,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('cell'),
-						$elm$html$Html$Attributes$class('code-cell')
-					]),
+				_Utils_ap(
+					((!ctx.index) && ctx.done) ? _List_fromArray(
+						[
+							$elm$html$Html$Attributes$id('active-choice-cell')
+						]) : _List_Nil,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('cell'),
+							$elm$html$Html$Attributes$class('code-cell')
+						])),
 				_List_fromArray(
 					[
 						A2(
@@ -9479,6 +9490,14 @@ var $author$project$View$codePanel = F2(
 													return $elm$core$Maybe$Nothing;
 												}
 											}(),
+											done: function () {
+												var _v3 = status.output;
+												if (_v3.$ === 'Just') {
+													return true;
+												} else {
+													return false;
+												}
+											}(),
 											index: i,
 											lastChoiceIndex: lastChoiceIndex
 										},
@@ -9498,11 +9517,11 @@ var $author$project$View$codePanel = F2(
 								$elm$html$Html$text('Code Panel')
 							])),
 						function () {
-						var _v4 = model.pbnStatus;
-						if (_v4.$ === 'Nothing') {
+						var _v5 = model.pbnStatus;
+						if (_v5.$ === 'Nothing') {
 							return $elm$html$Html$text('');
 						} else {
-							var status = _v4.a;
+							var status = _v5.a;
 							return $elm$html$Html$text('');
 						}
 					}()
@@ -9682,7 +9701,7 @@ var $author$project$View$functionChoice = F2(
 				return mc.choiceIndex;
 			},
 			A2($author$project$Util$at, fc.selectedMetadataChoice, fc.metadataChoices));
-		return A2(
+		return A2($elm$core$String$startsWith, 'F_', fc.functionName) ? $elm$html$Html$text('') : A2(
 			$elm$html$Html$li,
 			_List_fromArray(
 				[
@@ -10106,7 +10125,6 @@ var $author$project$Cell$isChoice = function (c) {
 		return true;
 	}
 };
-var $elm$html$Html$ol = _VirtualDom_node('ol');
 var $author$project$View$progressBar = F2(
 	function (labels, _v0) {
 		var high = _v0.high;
@@ -10285,54 +10303,6 @@ var $author$project$View$choice = F4(
 								_List_fromArray(
 									[
 										$elm$html$Html$text('You have completed all the choices you need to make.')
-									])),
-								A2(
-								$elm$html$Html$p,
-								_List_Nil,
-								_List_fromArray(
-									[
-										$elm$html$Html$text('Here’s what to do next:')
-									])),
-								A2(
-								$elm$html$Html$ol,
-								_List_Nil,
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$li,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Download the notebook using the button below.')
-											])),
-										A2(
-										$elm$html$Html$li,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Open the notebook in Jupyter Lab.')
-											])),
-										A2(
-										$elm$html$Html$li,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Set the parameter variables at the top of the notebook.')
-											])),
-										A2(
-										$elm$html$Html$li,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Fill out any necessary sample sheets in a spreadsheet editor.')
-											])),
-										A2(
-										$elm$html$Html$li,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Run the code on your data!')
-											]))
 									]))
 							]))
 					]),
@@ -10875,7 +10845,7 @@ var $author$project$View$goalSpecification = function (model) {
 							$elm$core$List$filter,
 							function (_v0) {
 								var name = _v0.a;
-								return A2($elm$core$List$member, name, model.goalSuggestions);
+								return (!model.sound) || A2($elm$core$List$member, name, model.goalSuggestions);
 							},
 							model.library.types),
 						'Choose a goal…',

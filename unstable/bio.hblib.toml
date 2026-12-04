@@ -1,5 +1,5 @@
 [Config]
-name = "Honeybee Biology Library Release 8 (e466018)"
+name = "Honeybee Biology Library Release 8 (cc96970)"
 erase_static = true
 allow_input_arguments = false
 
@@ -15,6 +15,7 @@ import logging
 import os
 import polars as pl
 import re
+import scipy.stats as st
 import sklearn.cluster as skclust
 import sklearn.decomposition as skdec
 import subprocess
@@ -200,6 +201,9 @@ from the alignment for viewing in, for example, the
 
 The equivalent **compressed** files are BAM files."""
 info.code = '''@dataclass
+    phase=1,
+    phase_description="Read Quantification",
+)
 class SeqAlignment:
     """@intermediate:Sequence alignment
 
@@ -217,6 +221,8 @@ class SeqAlignment:
 
     compressed: bool
     type: str'''
+info.phase = 1
+info.phase_description = "Read Quantification"
 
 [Function.fastqc]
 params.reads = "SeqReads"
@@ -350,7 +356,7 @@ sample_sheet = pl.read_csv(f"{shared()}/sample_sheet.csv")
 
 # Run cutadapt for each sample in the sample sheet
 for sample in sample_sheet.rows(named=True):
-    # --cores number of cores, -m 1 remove reads <1, -a forward adapter
+    # --cores number of cores, -m 1 remove reads <1 nt, -a forward adapter
     # -A reverse adapter, -o forward output, -o reverse output
     bash(f"""
         uv run cutadapt
@@ -648,6 +654,228 @@ for sample in sample_sheet.rows(named=True):
                  > {__hb_ret.path}/{sample["sample_name"]}.sam
     """)'''
 
+[Type.Tutorial]
+params = {}
+info.title = "@intermediate:TUTORIAL: Percent-Valued Phenotype Cell Assay"
+info.description = """A hypothetical cell-based assay that gives you percent-valued information
+(_e.g._ percent of cells meeting some criterion in a population)"""
+info.code = '''@dataclass
+class Tutorial:
+    """TUTORIAL: Percent-Valued Phenotype Cell Assay
+
+    A hypothetical cell-based assay that gives you percent-valued information
+    (_e.g._ percent of cells meeting some criterion in a population)"""'''
+
+[Prop.P_Tutorial]
+params = {}
+info.title = "TUTORIAL: Percent-Valued Phenotype Cell Assay"
+info.description = """A hypothetical cell-based assay that gives you percent-valued information
+(_e.g._ percent of cells meeting some criterion in a population)"""
+
+[Function.F_Tutorial]
+params = {}
+ret = "Tutorial"
+condition = [
+    "P_Tutorial {  }"
+]
+info.title = "TUTORIAL: Percent-Valued Phenotype Cell Assay"
+
+[Type.TutorialCompare]
+params = {}
+info.title = "TUTORIAL: Compare Phenotypes in Conditions"
+info.description = """The goal of this step is to compare the phenotypes of two conditions of
+cells (_e.g._ to determine if the average of one is higher than the average
+of another)."""
+info.code = '''@dataclass
+    phase=1,
+    phase_description="Statistical test",
+)
+class TutorialCompare:
+    """TUTORIAL: Compare Phenotypes in Conditions
+
+    The goal of this step is to compare the phenotypes of two conditions of
+    cells (_e.g._ to determine if the average of one is higher than the average
+    of another)."""
+
+    path: str'''
+info.phase = 1
+info.phase_description = "Statistical test"
+
+[Type.TutorialTable]
+params.logit = "Bool"
+info.title = "@intermediate:Data table operations"
+info.description = """The goal of this step is to process a data table of percent-valued assay labels."""
+info.code = '''@dataclass
+    phase=0,
+    phase_description="Loading and pre-processing",
+)
+class TutorialTable:
+    """@intermediate:Data table operations
+
+    The goal of this step is to process a data table of percent-valued assay labels."""
+
+    path: str
+
+    logit: bool'''
+info.phase = 0
+info.phase_description = "Loading and pre-processing"
+
+[Function.tutorial_ttest]
+params.in = "TutorialTable"
+ret = "TutorialCompare"
+condition = [
+    "in.logit = true",
+]
+info.title = "Welch's t-test"
+info.description = """Runs a two-sided, 2-sample, unpaired
+[Welch's unequal variances _t_-test](https://en.wikipedia.org/wiki/Welch%27s_t-test),
+which tests whether two samples have equal means. This test does
+not assume that the samples have equal variances, but it does
+assume that the difference in their means is normally distributed.
+Therefore, to use this test on percent-valued data, you will need to
+[logit-transform](https://en.wikipedia.org/wiki/Logit) the data."""
+info.use = "to compare means"
+info.search = false
+info.hyperparameters = [
+]
+info.code = '''data = pl.read_csv(f"{__hb_in.path}/data.csv")
+rows = []
+for (c1,), g1 in data.group_by("condition", maintain_order=True):
+    for (c2,), g2 in data.group_by("condition", maintain_order=True):
+        if c1 == c2:
+            continue
+
+        res = st.ttest_ind(
+            g1["value"],
+            g2["value"],
+            equal_var=False,
+            alternative="two-sided",
+        )
+
+        rows.append(
+            {
+                "treatment_condition": c1,
+                "control_condition": c2,
+                "pval": res.pvalue,
+                "t": res.statistic,
+                "df": res.df,
+                "treatment_mean": g1["value"].mean(),
+                "control_mean": g2["value"].mean(),
+            }
+        )
+
+(
+    pl.DataFrame(
+        rows,
+        orient="row",
+    ).write_csv(
+        f"{__hb_ret.path}/results.csv",
+    )
+)'''
+
+[Function.tutorial_utest]
+params.in = "TutorialTable"
+ret = "TutorialCompare"
+condition = [
+    "in.logit = false",
+]
+info.title = "Mann-Whitney U-test"
+info.description = """Runs a two-sided, 2-sample, unpaired
+[Mann-Whitney _U_-test](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test),
+which tests whether a random sample from one distribution is likely to
+be larger than a random sample from another. In practice, this is commonly
+interpreted as a test of whether the distributions have equal medians, but
+this is only true with
+[further assumptions](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test#Assumptions_and_formal_statement_of_hypotheses).
+
+The Mann-Whitney U-test is _nonparametric_: it does not assume that the samples
+are drawn from any particular distribution, so there is no need to transform
+data before using this test."""
+info.use = "to compare medians"
+info.search = false
+info.hyperparameters = [
+]
+info.code = '''data = pl.read_csv(f"{__hb_in.path}/data.csv")
+rows = []
+for (c1,), g1 in data.group_by("condition", maintain_order=True):
+    for (c2,), g2 in data.group_by("condition", maintain_order=True):
+        if c1 == c2:
+            continue
+
+        res = st.mannwhitneyu(
+            g1["value"],
+            g2["value"],
+            alternative="two-sided",
+        )
+
+        rows.append(
+            {
+                "treatment_condition": c1,
+                "control_condition": c2,
+                "pval": res.pvalue,
+                "u": res.statistic,
+                "treatment_median": g1["value"].median(),
+                "control_median": g2["value"].median(),
+            }
+        )
+
+(
+    pl.DataFrame(
+        rows,
+        orient="row",
+    ).write_csv(
+        f"{__hb_ret.path}/results.csv",
+    )
+)'''
+
+[Function.tutorial_load]
+params = {}
+ret = "TutorialTable"
+condition = [
+    "P_Tutorial {}",
+    "ret.logit = false",
+]
+info.title = "Load assay data from CSV"
+info.description = """This step loads the assay data from the data sheet."""
+info.search = false
+info.hyperparameters = [
+    {name = 'DATA_SHEET', default = '"data.csv"', comment = 'Path to data CSV' },
+]
+info.code = '''(
+    pl.read_csv(DATA_SHEET)
+    .with_columns(
+        value=pl.col("percent"),
+    )
+    .write_csv(
+        f"{__hb_ret.path}/data.csv",
+    )
+)'''
+
+[Function.tutorial_logit]
+params.in = "TutorialTable"
+ret = "TutorialTable"
+condition = [
+    "in.logit = false",
+    "ret.logit = true",
+]
+info.title = "Logit transformation"
+info.description = """This step [logit-transforms](https://en.wikipedia.org/wiki/Logit)
+the data. Percentile data is commonly assumed normal distributed once
+logit-transformed, which makes this transformation suitable for downstream
+use in a _t_-test."""
+info.search = false
+info.hyperparameters = [
+]
+info.code = '''(
+    pl.read_csv(f"{__hb_in.path}/data.csv")
+    .with_columns(
+        value=(pl.col("value") / (1 - pl.col("value"))).log(),
+    )
+    .write_csv(
+        f"{__hb_ret.path}/data.csv",
+    )
+)'''
+
 [Type.RnaSeq]
 params = {}
 info.title = "@intermediate:RNA-seq (bulk)"
@@ -778,7 +1006,7 @@ info.phase_description = "Read Quantification"
 
 [Type.TranscriptMatrices]
 params.bootstrapped = "Bool"
-info.title = "Tally reads mapping to transcripts"
+info.title = "@intermediate:Tally reads mapping to transcripts"
 info.description = """This step outputs two tables: one with read counts, and one with
 transcripts-per-million (TPM) abundance for each of your samples. Each row
 in these tables is a **gene isoform** (mRNA transcript), of which there may
@@ -819,7 +1047,7 @@ info.code = '''@dataclass
     phase_description="Read Quantification",
 )
 class TranscriptMatrices:
-    """Tally reads mapping to transcripts
+    """@intermediate:Tally reads mapping to transcripts
 
     This step outputs two tables: one with read counts, and one with
     transcripts-per-million (TPM) abundance for each of your samples. Each row
@@ -865,7 +1093,7 @@ info.phase_description = "Read Quantification"
 
 [Type.GeneMatrices]
 params = {}
-info.title = "Tally reads mapping to genes"
+info.title = "@intermediate:Tally reads mapping to genes"
 info.description = """This step outputs two tables: one with read counts, and one with
 transcripts-per-million (TPM) abundance for each of your samples. Each row
 in these tables is a **single gene**.
@@ -898,7 +1126,7 @@ info.code = '''@dataclass
     phase_description="Read Quantification",
 )
 class GeneMatrices:
-    """Tally reads mapping to genes
+    """@intermediate:Tally reads mapping to genes
 
     This step outputs two tables: one with read counts, and one with
     transcripts-per-million (TPM) abundance for each of your samples. Each row
@@ -934,7 +1162,7 @@ info.phase_description = "Read Quantification"
 
 [Type.DifferentialGeneExpression]
 params = {}
-info.title = "Test for differential gene expression"
+info.title = "@intermediate:Test for differential gene expression"
 info.description = """The goal of this step is to assign a score (like a _p_-value) to each gene
 that ranks how differentially expressed it is between two conditions.
 Among other uses, this information can be plotted in an
@@ -951,7 +1179,7 @@ info.code = '''@dataclass
     phase_description="Downstream Analysis",
 )
 class DifferentialGeneExpression:
-    """Test for differential gene expression
+    """@intermediate:Test for differential gene expression
 
     The goal of this step is to assign a score (like a _p_-value) to each gene
     that ranks how differentially expressed it is between two conditions.
@@ -1517,6 +1745,7 @@ info.description = """# Quantify transcript abundances *without* alignment using
 kallisto is a tool that estimates the number of times a transcript appears
 using a technique called _pseudoalignment_ that is much faster than a full
 alignment procedure like [STAR](https://github.com/alexdobin/STAR)'s."""
+info.use = "a fast alignment-free quantifier"
 info.google_scholar_id = "15817796957364212470"
 info.pmid = "27043002"
 info.citation = "NL Bray, H Pimentel, P Melsted and L Pachter, Near optimal probabilistic RNA-seq quantification, Nature Biotechnology 34, p 525--527 (2016)."
@@ -1605,6 +1834,7 @@ info.description = """# Quantify transcript abundances *without* alignment using
 Salmon is a tool that estimates the number of times a transcript appears
 using a lightweight mapping technique that is much faster than a full
 alignment procedure like [STAR](https://github.com/alexdobin/STAR)'s."""
+info.use = "a fast alignment-free quantifier"
 info.google_scholar_id = "11462947284863466602"
 info.pmid = "28263959"
 info.citation = "Patro, R., Duggal, G., Love, M. I., Irizarry, R. A., & Kingsford, C. (2017). Salmon provides fast and bias-aware quantification of transcript expression. Nature Methods."
@@ -1735,7 +1965,8 @@ expression) require gene-level data. tximport aggregates transcripts of the
 same gene together for gene-level downstream analysis.
 
 **Note:** This choice will force you to select an **alignment-free**
-quantification method like kallisto or Salmon!**"""
+quantification method like kallisto or Salmon!"""
+info.use = "faster (minutes), gives you just the information you need"
 info.google_scholar_id = "5898741618830664005"
 info.pmid = "26925227"
 info.citation = "Soneson C, Love MI, Robinson MD (2015). Differential analyses for RNA-seq: transcript-level estimates improve gene-level inferences. F1000Research, 4. doi:10.12688/f1000research.7563.1."
@@ -1777,7 +2008,8 @@ than one location in the genome, are **not** counted (because it's
 ambiguous which gene they came from).
 
 **Note:** This choice will force you to select an **alignment-based**
-quantification method like STAR!**"""
+quantification method like STAR!"""
+info.use = "much slower (days), also gives you an alignment you can look at"
 info.pmid = "24227677"
 info.citation = "Liao Y, Smyth GK and Shi W (2014). featureCounts: an efficient general purpose program for assigning sequence reads to genomic features. Bioinformatics, 30(7):923-30."
 info.hyperparameters = [
@@ -1959,7 +2191,7 @@ params.data = "DifferentialGeneExpression"
 ret = "AnyDifferentiallyExpressedGenes"
 condition = [
 ]
-info.title = "List genes differentially expressed in any comparison"
+info.title = "Collect genes differentially expressed in any comparison"
 info.description = """This code filters your list of genes into just the genes that are
 differentially expressed in at least one comparison against a control.
 
@@ -2285,10 +2517,10 @@ sample_sheet = pl.read_csv(f"{shared()}/sample_sheet.csv")
 # Get the species (e.g. homo_sapiens)
 species = sample_sheet["species"].unique().item()
 
-# Run sleuth
+# Run sleuth (cores=1 to avoid running out of memory)
 bash(f"""
     Rscript environment/sleuth.r
-        --cores={CORES}
+        --cores=1
         --gene_metadata={shared()}/{species}/gene_metadata.csv
         --tx2gene={shared()}/{species}/tx2gene.csv
         --sample_sheet={shared()}/sample_sheet.csv

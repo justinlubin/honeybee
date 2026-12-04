@@ -62,6 +62,8 @@ let partid = null;
 
 // Study mode (running on user study server)
 if (window.location.href.includes(":5000")) {
+  document.title = "Notebook Editor";
+
   const urlParams = new URLSearchParams(window.location.search);
 
   const condition = urlParams.get("condition");
