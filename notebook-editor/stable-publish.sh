@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-./publish.sh new-version
+./publish.sh stable
