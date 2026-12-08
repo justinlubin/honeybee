@@ -47,7 +47,7 @@ function elmify(m) {
 ////////////////////////////////////////////////////////////////////////////////
 // Honeybee loading
 
-import init, * as Honeybee from "./pkg/honeybee.js";
+import init, * as Honeybee from "./pkg/honeybee_js.js";
 
 await init();
 
@@ -55,117 +55,99 @@ const libraryResponse = await fetch("bio.hblib.toml");
 const librarySource = await libraryResponse.text();
 const library = Honeybee.parse_library(librarySource);
 
+const SESSION_ID = crypto.randomUUID();
+
+let sound = true;
+let partid = null;
+
+// Study mode (running on user study server)
+if (window.location.href.includes(":5000")) {
+  document.title = "Notebook Editor";
+
+  const urlParams = new URLSearchParams(window.location.search);
+
+  const condition = urlParams.get("condition");
+
+  if (condition == "5b7886fb8748aee0") {
+    sound = true;
+  } else if (condition == "368d77182b69ccb7") {
+    sound = false;
+  } else {
+    let error = `Error\n\nPlease report the following message to the investigator.\n\nUnknown condition '${condition}'`;
+    alert(error);
+    throw error;
+  }
+
+  partid = urlParams.get("partid");
+  if (!partid) {
+    let error = `Error\n\nPlease report the following message to the investigator.\n\nUnset partid '${partid}'`;
+    alert(error);
+    throw error;
+  }
+}
+
 const flags = {
-  props: elmify(library.Prop),
-  types: elmify(library.Type),
-};
-
-////////////////////////////////////////////////////////////////////////////////
-// Custom elements
-
-customElements.define(
-  "fancy-code",
-  class extends HTMLElement {
-    constructor() {
-      super();
-      this._code = null;
-    }
-
-    set code(value) {
-      this._code = value;
-
-      const preElement = document.createElement("pre");
-      const codeElement = document.createElement("code");
-
-      const language = this.getAttribute("language");
-      if (language) {
-        codeElement.className = "language-" + language;
-      }
-
-      codeElement.textContent = this._code;
-
-      Prism.highlightElement(codeElement);
-
-      codeElement.innerHTML = codeElement.innerHTML.replaceAll(
-        /__hb_ret/g,
-        `<span
-           class='hb-argument'
-           title='This is a PLACEHOLDER that will get filled with data from the current step.'
-        >current</span>`,
-      );
-
-      codeElement.innerHTML = codeElement.innerHTML.replaceAll(
-        /(__hb_[A-Za-z][A-Za-z_]*)|(__HB_PREVIOUS)/g,
-        `<span
-           class='hb-argument'
-           title='This is a PLACEHOLDER that will get filled with data from upstream steps in the pipeline.'
-        >previous</span>`,
-      );
-
-      this.textContent = "";
-      preElement.appendChild(codeElement);
-      this.appendChild(preElement);
-    }
-
-    get code() {
-      return this._code;
-    }
+  sound: sound,
+  partid: partid,
+  library: {
+    props: elmify(library.Prop),
+    types: elmify(library.Type),
   },
-);
+};
 
 // https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver
 
-let seen = new Set();
+// let seen = new Set();
 
-function findElementToFocus(target) {
-  for (const node of target.childNodes) {
-    if (!node.dataset.popinkey) {
-      continue;
-    }
-    if (seen.has(node.dataset.popinkey)) {
-      continue;
-    }
-    return node;
-  }
-  return null;
-}
+// function findElementToFocus(target) {
+//   for (const node of target.childNodes) {
+//     if (!node.dataset.popinkey) {
+//       continue;
+//     }
+//     if (seen.has(node.dataset.popinkey)) {
+//       continue;
+//     }
+//     return node;
+//   }
+//   return null;
+// }
 
-customElements.define(
-  "pop-in",
-  class extends HTMLElement {
-    constructor() {
-      super();
+// customElements.define(
+//   "pop-in",
+//   class extends HTMLElement {
+//     constructor() {
+//       super();
 
-      const observer = new MutationObserver((_mutations, _obs) => {
-        const el = findElementToFocus(this);
-        if (el) {
-          seen.add(el.dataset.popinkey);
+//       const observer = new MutationObserver((_mutations, _obs) => {
+//         const el = findElementToFocus(this);
+//         if (el) {
+//           seen.add(el.dataset.popinkey);
 
-          // Important to scroll before adding just-added class
-          el.scrollIntoView({ behavior: "instant" });
+//           // Important to scroll before adding just-added class
+//           el.scrollIntoView({ behavior: "instant" });
 
-          el.classList.add("just-added");
-          window.setTimeout(() => {
-            el.classList.remove("just-added");
-          }, 500);
+//           el.classList.add("just-added");
+//           window.setTimeout(() => {
+//             el.classList.remove("just-added");
+//           }, 500);
 
-          window.setTimeout(() => {
-            document.querySelectorAll(".post-popin-attention").forEach((x) => {
-              x.classList.add("attention");
-              window.setTimeout(() => {
-                x.classList.remove("attention");
-              }, 500);
-            });
-          }, 1000);
-        }
-      });
+//           window.setTimeout(() => {
+//             document.querySelectorAll(".post-popin-attention").forEach((x) => {
+//               x.classList.add("attention");
+//               window.setTimeout(() => {
+//                 x.classList.remove("attention");
+//               }, 500);
+//             });
+//           }, 1000);
+//         }
+//       });
 
-      observer.observe(this, {
-        childList: true,
-      });
-    }
-  },
-);
+//       observer.observe(this, {
+//         childList: true,
+//       });
+//     }
+//   },
+// );
 
 ////////////////////////////////////////////////////////////////////////////////
 // Elm initialization
@@ -175,29 +157,48 @@ const app = Elm.Main.init({
   flags: flags,
 });
 
-document.getElementById("start-navigating").addEventListener("click", () => {
-  seen = new Set();
-});
+let askBeforeLeaving = false;
+window.onbeforeunload = () => {
+  // Override confirmation when in development
+  if (window.location.href.includes("127.0.0.1")) {
+    return;
+  }
+  if (askBeforeLeaving) {
+    return "Are you sure you would like to leave?";
+  }
+};
+
+// document.getElementById("start-navigating").addEventListener("click", () => {
+//   seen = new Set();
+// });
 
 ////////////////////////////////////////////////////////////////////////////////
 // Elm ports
 
 app.ports.oScrollIntoView.subscribe((msg) => {
-  window.setTimeout(() => {
-    document.querySelector(msg.selector).scrollIntoView({ behavior: "smooth" });
-  }, 100);
+  if (msg.smooth) {
+    window.setTimeout(() => {
+      let el = document.querySelector(msg.selector);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" });
+      }
+    }, 100);
+  } else {
+    window.setTimeout(() => {
+      let el = document.querySelector(msg.selector);
+      if (el) {
+        el.scrollIntoView();
+      }
+    }, 10);
+  }
 });
 
 // PBN
 
 app.ports.oPbnCheck.subscribe((msg) => {
   try {
-    const validGoalMetadataMessage = Honeybee.valid_goal_metadata(
-      librarySource,
-      msg.programSource,
-    );
-    validGoalMetadataMessage.choices = validGoalMetadataMessage.choices.map(
-      (m) => Object.fromEntries(m),
+    const validGoalMetadataMessage = elmify(
+      Honeybee.valid_goal_metadata(librarySource, msg.propsSource),
     );
     app.ports.iValidGoalMetadata_.send(validGoalMetadataMessage);
   } catch (e) {
@@ -208,9 +209,10 @@ app.ports.oPbnCheck.subscribe((msg) => {
 app.ports.oPbnInit.subscribe((msg) => {
   try {
     const pbnStatusMessage = elmify(
-      Honeybee.pbn_init(librarySource, msg.programSource),
+      Honeybee.pbn_init(librarySource, msg.programSource, msg.sound),
     );
     app.ports.iPbnStatus_.send(pbnStatusMessage);
+    askBeforeLeaving = true;
   } catch (e) {
     alert(
       `Honeybee cannot figure out how to make an analysis script for this experiment.
@@ -240,6 +242,16 @@ app.ports.oPbnChoose.subscribe((msg) => {
   }
 });
 
+app.ports.oPbnSpeculate.subscribe((msg) => {
+  try {
+    const pbnStatusMessage = elmify(Honeybee.pbn_choose(msg.choice));
+    Honeybee.pbn_undo();
+    app.ports.iPbnSpeculativeStatus_.send(pbnStatusMessage);
+  } catch (e) {
+    console.error(e);
+  }
+});
+
 app.ports.oPbnUndo.subscribe((_msg) => {
   try {
     const pbnStatusMessage = elmify(Honeybee.pbn_undo());
@@ -251,6 +263,17 @@ app.ports.oPbnUndo.subscribe((_msg) => {
 
 app.ports.oDownload.subscribe((msg) => {
   download(msg.filename, msg.text);
+});
+
+app.ports.oLog.subscribe((msg) => {
+  msg["sessionid"] = SESSION_ID;
+  msg["timestamp"] = Date.now();
+
+  // https://stackoverflow.com/a/47065313
+  fetch("/__log", {
+    method: "POST",
+    body: JSON.stringify(msg),
+  });
 });
 
 ////////////////////////////////////////////////////////////////////////////////

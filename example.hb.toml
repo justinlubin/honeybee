@@ -1,14 +1,9 @@
 [[Prop]]
-name = "RNAseq"
-args.sample = "Healthy"
-args.path = "raw_data/healthy/"
-
-[[Prop]]
-name = "RNAseq"
-args.sample = "TLE"
-args.path = "raw_data/tle/"
+name = "P_RnaSeq"
+args = {}
+# args.sample_sheet = "samples.csv"
+# args.comparison_sheet = ""
 
 [Goal]
 name = "DifferentialGeneExpression"
-args.sample1 = "Healthy"
-args.sample2 = "TLE"
+args = {}

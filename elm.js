@@ -4469,6 +4469,136 @@ function _Markdown_formatOptions(options)
 		smartypants: options.smartypants
 	};
 }
+
+
+
+
+// STRINGS
+
+
+var _Parser_isSubString = F5(function(smallString, offset, row, col, bigString)
+{
+	var smallLength = smallString.length;
+	var isGood = offset + smallLength <= bigString.length;
+
+	for (var i = 0; isGood && i < smallLength; )
+	{
+		var code = bigString.charCodeAt(offset);
+		isGood =
+			smallString[i++] === bigString[offset++]
+			&& (
+				code === 0x000A /* \n */
+					? ( row++, col=1 )
+					: ( col++, (code & 0xF800) === 0xD800 ? smallString[i++] === bigString[offset++] : 1 )
+			)
+	}
+
+	return _Utils_Tuple3(isGood ? offset : -1, row, col);
+});
+
+
+
+// CHARS
+
+
+var _Parser_isSubChar = F3(function(predicate, offset, string)
+{
+	return (
+		string.length <= offset
+			? -1
+			:
+		(string.charCodeAt(offset) & 0xF800) === 0xD800
+			? (predicate(_Utils_chr(string.substr(offset, 2))) ? offset + 2 : -1)
+			:
+		(predicate(_Utils_chr(string[offset]))
+			? ((string[offset] === '\n') ? -2 : (offset + 1))
+			: -1
+		)
+	);
+});
+
+
+var _Parser_isAsciiCode = F3(function(code, offset, string)
+{
+	return string.charCodeAt(offset) === code;
+});
+
+
+
+// NUMBERS
+
+
+var _Parser_chompBase10 = F2(function(offset, string)
+{
+	for (; offset < string.length; offset++)
+	{
+		var code = string.charCodeAt(offset);
+		if (code < 0x30 || 0x39 < code)
+		{
+			return offset;
+		}
+	}
+	return offset;
+});
+
+
+var _Parser_consumeBase = F3(function(base, offset, string)
+{
+	for (var total = 0; offset < string.length; offset++)
+	{
+		var digit = string.charCodeAt(offset) - 0x30;
+		if (digit < 0 || base <= digit) break;
+		total = base * total + digit;
+	}
+	return _Utils_Tuple2(offset, total);
+});
+
+
+var _Parser_consumeBase16 = F2(function(offset, string)
+{
+	for (var total = 0; offset < string.length; offset++)
+	{
+		var code = string.charCodeAt(offset);
+		if (0x30 <= code && code <= 0x39)
+		{
+			total = 16 * total + code - 0x30;
+		}
+		else if (0x41 <= code && code <= 0x46)
+		{
+			total = 16 * total + code - 55;
+		}
+		else if (0x61 <= code && code <= 0x66)
+		{
+			total = 16 * total + code - 87;
+		}
+		else
+		{
+			break;
+		}
+	}
+	return _Utils_Tuple2(offset, total);
+});
+
+
+
+// FIND STRING
+
+
+var _Parser_findSubString = F5(function(smallString, offset, row, col, bigString)
+{
+	var newOffset = bigString.indexOf(smallString, offset);
+	var target = newOffset < 0 ? bigString.length : newOffset + smallString.length;
+
+	while (offset < target)
+	{
+		var code = bigString.charCodeAt(offset++);
+		code === 0x000A /* \n */
+			? ( col=1, row++ )
+			: ( col++, (code & 0xF800) === 0xD800 && offset++ )
+	}
+
+	return _Utils_Tuple3(newOffset, row, col);
+});
 var $elm$core$List$cons = _List_cons;
 var $elm$core$Elm$JsArray$foldr = _JsArray_foldr;
 var $elm$core$Array$foldr = F3(
@@ -4549,6 +4679,7 @@ var $elm$core$Set$toList = function (_v0) {
 var $elm$core$Basics$EQ = {$: 'EQ'};
 var $elm$core$Basics$GT = {$: 'GT'};
 var $elm$core$Basics$LT = {$: 'LT'};
+var $elm$core$Basics$True = {$: 'True'};
 var $elm$core$Basics$apR = F2(
 	function (x, f) {
 		return f(x);
@@ -4936,7 +5067,6 @@ var $elm$core$Array$initialize = F2(
 			return A5($elm$core$Array$initializeHelp, fn, initialFromIndex, len, _List_Nil, tail);
 		}
 	});
-var $elm$core$Basics$True = {$: 'True'};
 var $elm$core$Result$isOk = function (result) {
 	if (result.$ === 'Ok') {
 		return true;
@@ -4944,6 +5074,7 @@ var $elm$core$Result$isOk = function (result) {
 		return false;
 	}
 };
+var $elm$json$Json$Decode$bool = _Json_decodeBool;
 var $elm$json$Json$Decode$decodeValue = _Json_run;
 var $elm$json$Json$Decode$map = _Json_map1;
 var $elm$json$Json$Decode$map2 = _Json_map2;
@@ -5259,11 +5390,324 @@ var $elm$core$Task$perform = F2(
 				A2($elm$core$Task$map, toMessage, task)));
 	});
 var $elm$browser$Browser$element = _Browser_element;
-var $author$project$Core$empty = {goal: $elm$core$Maybe$Nothing, props: _List_Nil};
-var $author$project$Model$init = function (library) {
-	return {goalSuggestions: _List_Nil, library: library, pbnStatus: $elm$core$Maybe$Nothing, program: $author$project$Core$empty};
-};
 var $elm$json$Json$Decode$field = _Json_decodeField;
+var $author$project$Model$Static = function (a) {
+	return {$: 'Static', a: a};
+};
+var $elm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (maybeValue.$ === 'Just') {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Assoc$map = function (f) {
+	return $elm$core$List$map(
+		function (_v0) {
+			var x = _v0.a;
+			var y = _v0.b;
+			return _Utils_Tuple2(
+				x,
+				A2(f, x, y));
+		});
+};
+var $elm$core$Maybe$map = F2(
+	function (f, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return $elm$core$Maybe$Just(
+				f(value));
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Assoc$mapCollapse = function (f) {
+	return $elm$core$List$map(
+		function (_v0) {
+			var x = _v0.a;
+			var y = _v0.b;
+			return A2(f, x, y);
+		});
+};
+var $elm$core$List$maybeCons = F3(
+	function (f, mx, xs) {
+		var _v0 = f(mx);
+		if (_v0.$ === 'Just') {
+			var x = _v0.a;
+			return A2($elm$core$List$cons, x, xs);
+		} else {
+			return xs;
+		}
+	});
+var $elm$core$List$filterMap = F2(
+	function (f, xs) {
+		return A3(
+			$elm$core$List$foldr,
+			$elm$core$List$maybeCons(f),
+			_List_Nil,
+			xs);
+	});
+var $author$project$Util$sequence = function (xs) {
+	var result = A2(
+		$elm$core$List$filterMap,
+		function (x) {
+			return x;
+		},
+		xs);
+	return _Utils_eq(
+		$elm$core$List$length(xs),
+		$elm$core$List$length(result)) ? $elm$core$Maybe$Just(result) : $elm$core$Maybe$Nothing;
+};
+var $author$project$Assoc$sequence = function (a) {
+	return $author$project$Util$sequence(
+		A2(
+			$author$project$Assoc$mapCollapse,
+			F2(
+				function (k, mv) {
+					return A2(
+						$elm$core$Maybe$map,
+						function (v) {
+							return _Utils_Tuple2(k, v);
+						},
+						mv);
+				}),
+			a));
+};
+var $author$project$Core$VBool = function (a) {
+	return {$: 'VBool', a: a};
+};
+var $author$project$Core$VInt = function (a) {
+	return {$: 'VInt', a: a};
+};
+var $author$project$Core$VStr = function (a) {
+	return {$: 'VStr', a: a};
+};
+var $author$project$Complete$fillHole = function (vt) {
+	switch (vt.$) {
+		case 'VTInt':
+			return $author$project$Core$VInt(0);
+		case 'VTBool':
+			return $author$project$Core$VBool(false);
+		default:
+			return $author$project$Core$VStr('');
+	}
+};
+var $author$project$Core$Blank = {$: 'Blank'};
+var $author$project$Core$ParseFail = {$: 'ParseFail'};
+var $author$project$Core$ParseSuccess = function (a) {
+	return {$: 'ParseSuccess', a: a};
+};
+var $elm$core$Basics$composeR = F3(
+	function (f, g, x) {
+		return g(
+			f(x));
+	});
+var $elm$core$String$toLower = _String_toLower;
+var $elm$core$String$trim = _String_trim;
+var $elm$core$Maybe$withDefault = F2(
+	function (_default, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return value;
+		} else {
+			return _default;
+		}
+	});
+var $author$project$Core$parse = F2(
+	function (vt, str) {
+		if ($elm$core$String$isEmpty(
+			$elm$core$String$trim(str))) {
+			return $author$project$Core$Blank;
+		} else {
+			switch (vt.$) {
+				case 'VTInt':
+					return A2(
+						$elm$core$Maybe$withDefault,
+						$author$project$Core$ParseFail,
+						A2(
+							$elm$core$Maybe$map,
+							A2($elm$core$Basics$composeR, $author$project$Core$VInt, $author$project$Core$ParseSuccess),
+							$elm$core$String$toInt(str)));
+				case 'VTBool':
+					var _v1 = $elm$core$String$toLower(str);
+					switch (_v1) {
+						case 'true':
+							return $author$project$Core$ParseSuccess(
+								$author$project$Core$VBool(true));
+						case 'false':
+							return $author$project$Core$ParseSuccess(
+								$author$project$Core$VBool(false));
+						default:
+							return $author$project$Core$ParseFail;
+					}
+				default:
+					return $author$project$Core$ParseSuccess(
+						$author$project$Core$VStr(str));
+			}
+		}
+	});
+var $author$project$Complete$value = F3(
+	function (allowHoles, vt, str) {
+		var _v0 = A2($author$project$Core$parse, vt, str);
+		if (_v0.$ === 'ParseSuccess') {
+			var v = _v0.a;
+			return $elm$core$Maybe$Just(v);
+		} else {
+			return allowHoles ? $elm$core$Maybe$Just(
+				$author$project$Complete$fillHole(vt)) : $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Complete$fact = F2(
+	function (allowHoles, f) {
+		return A2(
+			$elm$core$Maybe$map,
+			function (args) {
+				return {args: args, name: f.name, sig: f.sig};
+			},
+			$author$project$Assoc$sequence(
+				A2(
+					$author$project$Assoc$map,
+					F2(
+						function (_v0, _v1) {
+							var a = _v1.a;
+							var vt = _v1.b;
+							return A2(
+								$elm$core$Maybe$map,
+								function (v) {
+									return _Utils_Tuple2(v, vt);
+								},
+								A3($author$project$Complete$value, allowHoles, vt, a));
+						}),
+					f.args)));
+	});
+var $author$project$Complete$completeProps = F2(
+	function (_v0, prog) {
+		var allowPropHoles = _v0.allowPropHoles;
+		return $author$project$Util$sequence(
+			A2(
+				$elm$core$List$map,
+				$elm$core$Maybe$andThen(
+					$author$project$Complete$fact(allowPropHoles)),
+				prog.props));
+	});
+var $author$project$Core$empty = {
+	goal: $elm$core$Maybe$Nothing,
+	props: _List_fromArray(
+		[$elm$core$Maybe$Nothing])
+};
+var $elm$core$Platform$Cmd$batch = _Platform_batch;
+var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
+var $elm$json$Json$Encode$object = function (pairs) {
+	return _Json_wrap(
+		A3(
+			$elm$core$List$foldl,
+			F2(
+				function (_v0, obj) {
+					var k = _v0.a;
+					var v = _v0.b;
+					return A3(_Json_addField, k, v, obj);
+				}),
+			_Json_emptyObject(_Utils_Tuple0),
+			pairs));
+};
+var $elm$json$Json$Encode$string = _Json_wrap;
+var $author$project$Outgoing$oPbnCheck = _Platform_outgoingPort(
+	'oPbnCheck',
+	function ($) {
+		return $elm$json$Json$Encode$object(
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					'propsSource',
+					$elm$json$Json$Encode$string($.propsSource))
+				]));
+	});
+var $elm$core$List$isEmpty = function (xs) {
+	if (!xs.b) {
+		return true;
+	} else {
+		return false;
+	}
+};
+var $author$project$Compile$value = function (v) {
+	switch (v.$) {
+		case 'VInt':
+			var n = v.a;
+			return $elm$core$String$fromInt(n);
+		case 'VBool':
+			if (v.a) {
+				return 'true';
+			} else {
+				return 'false';
+			}
+		default:
+			var s = v.a;
+			return '\"' + (s + '\"');
+	}
+};
+var $author$project$Compile$arg = F2(
+	function (argName, _v0) {
+		var v = _v0.a;
+		return 'args.' + (argName + (' = ' + $author$project$Compile$value(v)));
+	});
+var $author$project$Compile$factBody = F2(
+	function (name, args) {
+		return 'name = \"' + (name + ('\"\n' + ($elm$core$List$isEmpty(args) ? 'args = {}' : A2(
+			$elm$core$String$join,
+			'\n',
+			A2($author$project$Assoc$mapCollapse, $author$project$Compile$arg, args)))));
+	});
+var $author$project$Compile$fact = F2(
+	function (prefix, f) {
+		return _Utils_ap(
+			prefix,
+			A2($author$project$Compile$factBody, f.name, f.args));
+	});
+var $author$project$Compile$prop = function (f) {
+	return A2($author$project$Compile$fact, '[[Prop]]\n', f);
+};
+var $author$project$Compile$props = function (fs) {
+	return $elm$core$List$isEmpty(fs) ? 'Prop = []' : A2(
+		$elm$core$String$join,
+		'\n\n',
+		A2($elm$core$List$map, $author$project$Compile$prop, fs));
+};
+var $author$project$Model$init = function (_v0) {
+	var library = _v0.library;
+	var sound = _v0.sound;
+	var partid = _v0.partid;
+	var model = {
+		activeHelp: $elm$core$Maybe$Nothing,
+		currentGoalMetadataSuggestions: _List_Nil,
+		dragHandleState: $author$project$Model$Static(0.5),
+		goalSuggestions: _List_Nil,
+		library: library,
+		partid: partid,
+		pbnStatus: $elm$core$Maybe$Nothing,
+		program: $author$project$Core$empty,
+		sound: sound,
+		speculativePbnStatus: $elm$core$Maybe$Nothing
+	};
+	var cmd = function () {
+		var _v1 = A2(
+			$elm$core$Maybe$map,
+			$author$project$Compile$props,
+			A2(
+				$author$project$Complete$completeProps,
+				{allowPropHoles: true},
+				model.program));
+		if (_v1.$ === 'Just') {
+			var propsSource = _v1.a;
+			return $author$project$Outgoing$oPbnCheck(
+				{propsSource: propsSource});
+		} else {
+			return $elm$core$Platform$Cmd$none;
+		}
+	}();
+	return _Utils_Tuple2(model, cmd);
+};
 var $elm$json$Json$Decode$at = F2(
 	function (fields, decoder) {
 		return A3($elm$core$List$foldr, $elm$json$Json$Decode$field, decoder, fields);
@@ -5392,7 +5836,7 @@ var $elm$core$Dict$fromList = function (assocs) {
 		assocs);
 };
 var $elm$json$Json$Decode$keyValuePairs = _Json_decodeKeyValuePairs;
-var $elm$json$Json$Decode$map5 = _Json_map5;
+var $elm$json$Json$Decode$map7 = _Json_map7;
 var $elm$json$Json$Decode$oneOf = _Json_oneOf;
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
@@ -5402,7 +5846,24 @@ var $elm$json$Json$Decode$maybe = function (decoder) {
 				$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing)
 			]));
 };
+var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$string = _Json_decodeString;
+var $author$project$Incoming$phase = A3(
+	$elm$json$Json$Decode$map2,
+	F2(
+		function (value, description) {
+			return {description: description, value: value};
+		}),
+	A2(
+		$elm$json$Json$Decode$at,
+		_List_fromArray(
+			['phase']),
+		$elm$json$Json$Decode$int),
+	A2(
+		$elm$json$Json$Decode$at,
+		_List_fromArray(
+			['phase_description']),
+		$elm$json$Json$Decode$string));
 var $author$project$Core$VTBool = {$: 'VTBool'};
 var $author$project$Core$VTInt = {$: 'VTInt'};
 var $author$project$Core$VTStr = {$: 'VTStr'};
@@ -5423,20 +5884,12 @@ var $author$project$Incoming$valueType = A2(
 		}
 	},
 	$elm$json$Json$Decode$string);
-var $elm$core$Maybe$withDefault = F2(
-	function (_default, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return value;
-		} else {
-			return _default;
-		}
-	});
-var $author$project$Incoming$factSignature = A6(
-	$elm$json$Json$Decode$map5,
-	F5(
-		function (p, pt, pd, pe, t) {
+var $author$project$Incoming$factSignature = A8(
+	$elm$json$Json$Decode$map7,
+	F7(
+		function (p, pt, pd, pe, t, d, ph) {
 			return {
+				description: d,
 				paramDescriptions: $elm$core$Dict$fromList(
 					A2($elm$core$Maybe$withDefault, _List_Nil, pd)),
 				paramExamples: $elm$core$Dict$fromList(
@@ -5444,6 +5897,7 @@ var $author$project$Incoming$factSignature = A6(
 				paramTitles: $elm$core$Dict$fromList(
 					A2($elm$core$Maybe$withDefault, _List_Nil, pt)),
 				params: p,
+				phase: ph,
 				title: t
 			};
 		}),
@@ -5474,7 +5928,19 @@ var $author$project$Incoming$factSignature = A6(
 			$elm$json$Json$Decode$at,
 			_List_fromArray(
 				['info', 'title']),
-			$elm$json$Json$Decode$string)));
+			$elm$json$Json$Decode$string)),
+	$elm$json$Json$Decode$maybe(
+		A2(
+			$elm$json$Json$Decode$at,
+			_List_fromArray(
+				['info', 'description']),
+			$elm$json$Json$Decode$string)),
+	$elm$json$Json$Decode$maybe(
+		A2(
+			$elm$json$Json$Decode$at,
+			_List_fromArray(
+				['info']),
+			$author$project$Incoming$phase)));
 var $author$project$Incoming$factLibrary = $elm$json$Json$Decode$keyValuePairs($author$project$Incoming$factSignature);
 var $author$project$Incoming$library = A3(
 	$elm$json$Json$Decode$map2,
@@ -5496,48 +5962,77 @@ var $elm$core$Result$mapError = F2(
 				f(e));
 		}
 	});
-var $elm$core$Platform$Cmd$batch = _Platform_batch;
-var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
-var $author$project$Update$BackendSentPbnStatus = function (a) {
-	return {$: 'BackendSentPbnStatus', a: a};
-};
+var $author$project$Update$BackendSentPbnStatus = F2(
+	function (a, b) {
+		return {$: 'BackendSentPbnStatus', a: a, b: b};
+	});
 var $author$project$Update$BackendSentValidGoalMetadata = function (a) {
 	return {$: 'BackendSentValidGoalMetadata', a: a};
 };
-var $elm$core$Platform$Sub$batch = _Platform_batch;
-var $elm$core$Basics$composeR = F3(
-	function (f, g, x) {
-		return g(
-			f(x));
+var $author$project$Update$Key = F4(
+	function (cmd, ctrl, shift, key) {
+		return {cmd: cmd, ctrl: ctrl, key: key, shift: shift};
 	});
+var $author$project$Update$UserClicked = {$: 'UserClicked'};
+var $author$project$Update$UserMouseMoved = F2(
+	function (a, b) {
+		return {$: 'UserMouseMoved', a: a, b: b};
+	});
+var $author$project$Update$UserMouseUpped = function (a) {
+	return {$: 'UserMouseUpped', a: a};
+};
+var $author$project$Update$UserPressedShortcut = function (a) {
+	return {$: 'UserPressedShortcut', a: a};
+};
+var $elm$core$Platform$Sub$batch = _Platform_batch;
+var $author$project$Update$decodeButtons = A2(
+	$elm$json$Json$Decode$field,
+	'buttons',
+	A2(
+		$elm$json$Json$Decode$map,
+		function (buttons) {
+			return buttons === 1;
+		},
+		$elm$json$Json$Decode$int));
+var $elm$json$Json$Decode$float = _Json_decodeFloat;
+var $author$project$Update$decodeFraction = A3(
+	$elm$json$Json$Decode$map2,
+	$elm$core$Basics$fdiv,
+	A2($elm$json$Json$Decode$field, 'pageX', $elm$json$Json$Decode$float),
+	A2(
+		$elm$json$Json$Decode$at,
+		_List_fromArray(
+			['currentTarget', 'defaultView', 'innerWidth']),
+		$elm$json$Json$Decode$float));
 var $author$project$Incoming$PbnStatusMessage = F3(
 	function (cells, output, canUndo) {
 		return {canUndo: canUndo, cells: cells, output: output};
 	});
-var $elm$json$Json$Decode$bool = _Json_decodeBool;
 var $author$project$Cell$Choice = function (a) {
 	return {$: 'Choice', a: a};
 };
 var $author$project$Cell$Code = function (a) {
 	return {$: 'Code', a: a};
 };
-var $author$project$Cell$ChoiceCell = F5(
-	function (varName, typeTitle, typeDescription, functionChoices, selectedFunctionChoice) {
-		return {functionChoices: functionChoices, selectedFunctionChoice: selectedFunctionChoice, typeDescription: typeDescription, typeTitle: typeTitle, varName: varName};
+var $author$project$Cell$ChoiceCell = F6(
+	function (varName, typeTitle, typeDescription, functionChoices, selectedFunctionChoice, phase) {
+		return {functionChoices: functionChoices, phase: phase, selectedFunctionChoice: selectedFunctionChoice, typeDescription: typeDescription, typeTitle: typeTitle, varName: varName};
 	});
 var $author$project$Cell$FunctionChoice = function (functionTitle) {
 	return function (functionDescription) {
-		return function (code) {
-			return function (metadataChoices) {
-				return function (selectedMetadataChoice) {
-					return function (googleScholarId) {
-						return function (citation) {
-							return function (additionalCitations) {
-								return function (hyperparameters) {
-									return function (use) {
-										return function (pmid) {
-											return function (search) {
-												return {additionalCitations: additionalCitations, citation: citation, code: code, functionDescription: functionDescription, functionTitle: functionTitle, googleScholarId: googleScholarId, hyperparameters: hyperparameters, metadataChoices: metadataChoices, pmid: pmid, search: search, selectedMetadataChoice: selectedMetadataChoice, use: use};
+		return function (functionName) {
+			return function (code) {
+				return function (metadataChoices) {
+					return function (selectedMetadataChoice) {
+						return function (googleScholarId) {
+							return function (citation) {
+								return function (additionalCitations) {
+									return function (hyperparameters) {
+										return function (use) {
+											return function (pmid) {
+												return function (search) {
+													return {additionalCitations: additionalCitations, citation: citation, code: code, functionDescription: functionDescription, functionName: functionName, functionTitle: functionTitle, googleScholarId: googleScholarId, hyperparameters: hyperparameters, metadataChoices: metadataChoices, pmid: pmid, search: search, selectedMetadataChoice: selectedMetadataChoice, use: use};
+												};
 											};
 										};
 									};
@@ -5565,16 +6060,6 @@ var $author$project$Cell$MetadataChoice = F2(
 	function (metadata, choiceIndex) {
 		return {choiceIndex: choiceIndex, metadata: metadata};
 	});
-var $author$project$Core$VBool = function (a) {
-	return {$: 'VBool', a: a};
-};
-var $author$project$Core$VInt = function (a) {
-	return {$: 'VInt', a: a};
-};
-var $author$project$Core$VStr = function (a) {
-	return {$: 'VStr', a: a};
-};
-var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $author$project$Incoming$decodeValue = $elm$json$Json$Decode$oneOf(
 	_List_fromArray(
 		[
@@ -5709,15 +6194,20 @@ var $author$project$Incoming$decodeFunctionChoice = A4(
 										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 										A3(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-											'function_description',
-											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+											'function_name',
+											$elm$json$Json$Decode$string,
 											A3(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'function_title',
-												$elm$json$Json$Decode$string,
-												$elm$json$Json$Decode$succeed($author$project$Cell$FunctionChoice)))))))))))));
-var $author$project$Incoming$decodeChoiceCell = A6(
-	$elm$json$Json$Decode$map5,
+												'function_description',
+												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+												A3(
+													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+													'function_title',
+													$elm$json$Json$Decode$string,
+													$elm$json$Json$Decode$succeed($author$project$Cell$FunctionChoice))))))))))))));
+var $elm$json$Json$Decode$map6 = _Json_map6;
+var $author$project$Incoming$decodeChoiceCell = A7(
+	$elm$json$Json$Decode$map6,
 	$author$project$Cell$ChoiceCell,
 	A2($elm$json$Json$Decode$field, 'var_name', $elm$json$Json$Decode$string),
 	A2($elm$json$Json$Decode$field, 'type_title', $elm$json$Json$Decode$string),
@@ -5729,17 +6219,27 @@ var $author$project$Incoming$decodeChoiceCell = A6(
 		$elm$json$Json$Decode$field,
 		'function_choices',
 		$elm$json$Json$Decode$list($author$project$Incoming$decodeFunctionChoice)),
-	$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing));
-var $author$project$Cell$CodeCell = F3(
-	function (title, code, openWhenEditing) {
-		return {code: code, openWhenEditing: openWhenEditing, title: title};
+	$elm$json$Json$Decode$succeed($elm$core$Maybe$Nothing),
+	$elm$json$Json$Decode$maybe(
+		A2(
+			$elm$json$Json$Decode$at,
+			_List_fromArray(
+				['info']),
+			$author$project$Incoming$phase)));
+var $author$project$Cell$CodeCell = F5(
+	function (title, description, code, openWhenEditing, phase) {
+		return {code: code, description: description, openWhenEditing: openWhenEditing, phase: phase, title: title};
 	});
-var $author$project$Incoming$decodeCodeCell = A4(
-	$elm$json$Json$Decode$map3,
+var $elm$json$Json$Decode$map5 = _Json_map5;
+var $author$project$Incoming$decodeCodeCell = A6(
+	$elm$json$Json$Decode$map5,
 	$author$project$Cell$CodeCell,
 	A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
+	A2($elm$json$Json$Decode$field, 'description', $elm$json$Json$Decode$string),
 	A2($elm$json$Json$Decode$field, 'code', $elm$json$Json$Decode$string),
-	A2($elm$json$Json$Decode$field, 'open_when_editing', $elm$json$Json$Decode$bool));
+	A2($elm$json$Json$Decode$field, 'open_when_editing', $elm$json$Json$Decode$bool),
+	$elm$json$Json$Decode$maybe(
+		A2($elm$json$Json$Decode$field, 'info', $author$project$Incoming$phase)));
 var $author$project$Incoming$decodeCell = $elm$json$Json$Decode$oneOf(
 	_List_fromArray(
 		[
@@ -5764,6 +6264,14 @@ var $author$project$Incoming$decodePbnStatus = A4(
 		'output',
 		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
 	A2($elm$json$Json$Decode$field, 'can_undo', $elm$json$Json$Decode$bool));
+var $author$project$Incoming$iPbnSpeculativeStatus_ = _Platform_incomingPort('iPbnSpeculativeStatus_', $elm$json$Json$Decode$value);
+var $author$project$Incoming$iPbnSpeculativeStatus = function (f) {
+	return $author$project$Incoming$iPbnSpeculativeStatus_(
+		A2(
+			$elm$core$Basics$composeR,
+			$elm$json$Json$Decode$decodeValue($author$project$Incoming$decodePbnStatus),
+			f));
+};
 var $author$project$Incoming$iPbnStatus_ = _Platform_incomingPort('iPbnStatus_', $elm$json$Json$Decode$value);
 var $author$project$Incoming$iPbnStatus = function (f) {
 	return $author$project$Incoming$iPbnStatus_(
@@ -5772,19 +6280,18 @@ var $author$project$Incoming$iPbnStatus = function (f) {
 			$elm$json$Json$Decode$decodeValue($author$project$Incoming$decodePbnStatus),
 			f));
 };
-var $author$project$Incoming$ValidGoalMetadataMessage = F2(
-	function (goalName, choices) {
-		return {choices: choices, goalName: goalName};
-	});
-var $author$project$Incoming$decodeValidGoalMetadata = A3(
-	$elm$json$Json$Decode$map2,
+var $author$project$Incoming$ValidGoalMetadataMessage = function (goals) {
+	return {goals: goals};
+};
+var $author$project$Incoming$decodeValidGoalMetadata = A2(
+	$elm$json$Json$Decode$map,
 	$author$project$Incoming$ValidGoalMetadataMessage,
-	A2($elm$json$Json$Decode$field, 'goalName', $elm$json$Json$Decode$string),
 	A2(
 		$elm$json$Json$Decode$field,
-		'choices',
-		$elm$json$Json$Decode$list(
-			$elm$json$Json$Decode$keyValuePairs($author$project$Incoming$decodeValue))));
+		'goals',
+		$elm$json$Json$Decode$keyValuePairs(
+			$elm$json$Json$Decode$list(
+				$elm$json$Json$Decode$keyValuePairs($author$project$Incoming$decodeValue)))));
 var $author$project$Incoming$iValidGoalMetadata_ = _Platform_incomingPort('iValidGoalMetadata_', $elm$json$Json$Decode$value);
 var $author$project$Incoming$iValidGoalMetadata = function (f) {
 	return $author$project$Incoming$iValidGoalMetadata_(
@@ -5793,19 +6300,345 @@ var $author$project$Incoming$iValidGoalMetadata = function (f) {
 			$elm$json$Json$Decode$decodeValue($author$project$Incoming$decodeValidGoalMetadata),
 			f));
 };
-var $author$project$Update$subscriptions = function (_v0) {
+var $elm$json$Json$Decode$map4 = _Json_map4;
+var $elm$core$Platform$Sub$none = $elm$core$Platform$Sub$batch(_List_Nil);
+var $elm$browser$Browser$Events$Document = {$: 'Document'};
+var $elm$browser$Browser$Events$MySub = F3(
+	function (a, b, c) {
+		return {$: 'MySub', a: a, b: b, c: c};
+	});
+var $elm$browser$Browser$Events$State = F2(
+	function (subs, pids) {
+		return {pids: pids, subs: subs};
+	});
+var $elm$browser$Browser$Events$init = $elm$core$Task$succeed(
+	A2($elm$browser$Browser$Events$State, _List_Nil, $elm$core$Dict$empty));
+var $elm$browser$Browser$Events$nodeToKey = function (node) {
+	if (node.$ === 'Document') {
+		return 'd_';
+	} else {
+		return 'w_';
+	}
+};
+var $elm$browser$Browser$Events$addKey = function (sub) {
+	var node = sub.a;
+	var name = sub.b;
+	return _Utils_Tuple2(
+		_Utils_ap(
+			$elm$browser$Browser$Events$nodeToKey(node),
+			name),
+		sub);
+};
+var $elm$core$Process$kill = _Scheduler_kill;
+var $elm$core$Dict$foldl = F3(
+	function (func, acc, dict) {
+		foldl:
+		while (true) {
+			if (dict.$ === 'RBEmpty_elm_builtin') {
+				return acc;
+			} else {
+				var key = dict.b;
+				var value = dict.c;
+				var left = dict.d;
+				var right = dict.e;
+				var $temp$func = func,
+					$temp$acc = A3(
+					func,
+					key,
+					value,
+					A3($elm$core$Dict$foldl, func, acc, left)),
+					$temp$dict = right;
+				func = $temp$func;
+				acc = $temp$acc;
+				dict = $temp$dict;
+				continue foldl;
+			}
+		}
+	});
+var $elm$core$Dict$merge = F6(
+	function (leftStep, bothStep, rightStep, leftDict, rightDict, initialResult) {
+		var stepState = F3(
+			function (rKey, rValue, _v0) {
+				stepState:
+				while (true) {
+					var list = _v0.a;
+					var result = _v0.b;
+					if (!list.b) {
+						return _Utils_Tuple2(
+							list,
+							A3(rightStep, rKey, rValue, result));
+					} else {
+						var _v2 = list.a;
+						var lKey = _v2.a;
+						var lValue = _v2.b;
+						var rest = list.b;
+						if (_Utils_cmp(lKey, rKey) < 0) {
+							var $temp$rKey = rKey,
+								$temp$rValue = rValue,
+								$temp$_v0 = _Utils_Tuple2(
+								rest,
+								A3(leftStep, lKey, lValue, result));
+							rKey = $temp$rKey;
+							rValue = $temp$rValue;
+							_v0 = $temp$_v0;
+							continue stepState;
+						} else {
+							if (_Utils_cmp(lKey, rKey) > 0) {
+								return _Utils_Tuple2(
+									list,
+									A3(rightStep, rKey, rValue, result));
+							} else {
+								return _Utils_Tuple2(
+									rest,
+									A4(bothStep, lKey, lValue, rValue, result));
+							}
+						}
+					}
+				}
+			});
+		var _v3 = A3(
+			$elm$core$Dict$foldl,
+			stepState,
+			_Utils_Tuple2(
+				$elm$core$Dict$toList(leftDict),
+				initialResult),
+			rightDict);
+		var leftovers = _v3.a;
+		var intermediateResult = _v3.b;
+		return A3(
+			$elm$core$List$foldl,
+			F2(
+				function (_v4, result) {
+					var k = _v4.a;
+					var v = _v4.b;
+					return A3(leftStep, k, v, result);
+				}),
+			intermediateResult,
+			leftovers);
+	});
+var $elm$browser$Browser$Events$Event = F2(
+	function (key, event) {
+		return {event: event, key: key};
+	});
+var $elm$core$Platform$sendToSelf = _Platform_sendToSelf;
+var $elm$browser$Browser$Events$spawn = F3(
+	function (router, key, _v0) {
+		var node = _v0.a;
+		var name = _v0.b;
+		var actualNode = function () {
+			if (node.$ === 'Document') {
+				return _Browser_doc;
+			} else {
+				return _Browser_window;
+			}
+		}();
+		return A2(
+			$elm$core$Task$map,
+			function (value) {
+				return _Utils_Tuple2(key, value);
+			},
+			A3(
+				_Browser_on,
+				actualNode,
+				name,
+				function (event) {
+					return A2(
+						$elm$core$Platform$sendToSelf,
+						router,
+						A2($elm$browser$Browser$Events$Event, key, event));
+				}));
+	});
+var $elm$core$Dict$union = F2(
+	function (t1, t2) {
+		return A3($elm$core$Dict$foldl, $elm$core$Dict$insert, t2, t1);
+	});
+var $elm$browser$Browser$Events$onEffects = F3(
+	function (router, subs, state) {
+		var stepRight = F3(
+			function (key, sub, _v6) {
+				var deads = _v6.a;
+				var lives = _v6.b;
+				var news = _v6.c;
+				return _Utils_Tuple3(
+					deads,
+					lives,
+					A2(
+						$elm$core$List$cons,
+						A3($elm$browser$Browser$Events$spawn, router, key, sub),
+						news));
+			});
+		var stepLeft = F3(
+			function (_v4, pid, _v5) {
+				var deads = _v5.a;
+				var lives = _v5.b;
+				var news = _v5.c;
+				return _Utils_Tuple3(
+					A2($elm$core$List$cons, pid, deads),
+					lives,
+					news);
+			});
+		var stepBoth = F4(
+			function (key, pid, _v2, _v3) {
+				var deads = _v3.a;
+				var lives = _v3.b;
+				var news = _v3.c;
+				return _Utils_Tuple3(
+					deads,
+					A3($elm$core$Dict$insert, key, pid, lives),
+					news);
+			});
+		var newSubs = A2($elm$core$List$map, $elm$browser$Browser$Events$addKey, subs);
+		var _v0 = A6(
+			$elm$core$Dict$merge,
+			stepLeft,
+			stepBoth,
+			stepRight,
+			state.pids,
+			$elm$core$Dict$fromList(newSubs),
+			_Utils_Tuple3(_List_Nil, $elm$core$Dict$empty, _List_Nil));
+		var deadPids = _v0.a;
+		var livePids = _v0.b;
+		var makeNewPids = _v0.c;
+		return A2(
+			$elm$core$Task$andThen,
+			function (pids) {
+				return $elm$core$Task$succeed(
+					A2(
+						$elm$browser$Browser$Events$State,
+						newSubs,
+						A2(
+							$elm$core$Dict$union,
+							livePids,
+							$elm$core$Dict$fromList(pids))));
+			},
+			A2(
+				$elm$core$Task$andThen,
+				function (_v1) {
+					return $elm$core$Task$sequence(makeNewPids);
+				},
+				$elm$core$Task$sequence(
+					A2($elm$core$List$map, $elm$core$Process$kill, deadPids))));
+	});
+var $elm$browser$Browser$Events$onSelfMsg = F3(
+	function (router, _v0, state) {
+		var key = _v0.key;
+		var event = _v0.event;
+		var toMessage = function (_v2) {
+			var subKey = _v2.a;
+			var _v3 = _v2.b;
+			var node = _v3.a;
+			var name = _v3.b;
+			var decoder = _v3.c;
+			return _Utils_eq(subKey, key) ? A2(_Browser_decodeEvent, decoder, event) : $elm$core$Maybe$Nothing;
+		};
+		var messages = A2($elm$core$List$filterMap, toMessage, state.subs);
+		return A2(
+			$elm$core$Task$andThen,
+			function (_v1) {
+				return $elm$core$Task$succeed(state);
+			},
+			$elm$core$Task$sequence(
+				A2(
+					$elm$core$List$map,
+					$elm$core$Platform$sendToApp(router),
+					messages)));
+	});
+var $elm$browser$Browser$Events$subMap = F2(
+	function (func, _v0) {
+		var node = _v0.a;
+		var name = _v0.b;
+		var decoder = _v0.c;
+		return A3(
+			$elm$browser$Browser$Events$MySub,
+			node,
+			name,
+			A2($elm$json$Json$Decode$map, func, decoder));
+	});
+_Platform_effectManagers['Browser.Events'] = _Platform_createManager($elm$browser$Browser$Events$init, $elm$browser$Browser$Events$onEffects, $elm$browser$Browser$Events$onSelfMsg, 0, $elm$browser$Browser$Events$subMap);
+var $elm$browser$Browser$Events$subscription = _Platform_leaf('Browser.Events');
+var $elm$browser$Browser$Events$on = F3(
+	function (node, name, decoder) {
+		return $elm$browser$Browser$Events$subscription(
+			A3($elm$browser$Browser$Events$MySub, node, name, decoder));
+	});
+var $elm$browser$Browser$Events$onClick = A2($elm$browser$Browser$Events$on, $elm$browser$Browser$Events$Document, 'click');
+var $elm$browser$Browser$Events$onKeyDown = A2($elm$browser$Browser$Events$on, $elm$browser$Browser$Events$Document, 'keydown');
+var $elm$browser$Browser$Events$onMouseMove = A2($elm$browser$Browser$Events$on, $elm$browser$Browser$Events$Document, 'mousemove');
+var $elm$browser$Browser$Events$onMouseUp = A2($elm$browser$Browser$Events$on, $elm$browser$Browser$Events$Document, 'mouseup');
+var $elm$core$String$toUpper = _String_toUpper;
+var $author$project$Update$subscriptions = function (model) {
 	return $elm$core$Platform$Sub$batch(
 		_List_fromArray(
 			[
+				$elm$browser$Browser$Events$onKeyDown(
+				A2(
+					$elm$json$Json$Decode$map,
+					$author$project$Update$UserPressedShortcut,
+					A5(
+						$elm$json$Json$Decode$map4,
+						$author$project$Update$Key,
+						A2($elm$json$Json$Decode$field, 'metaKey', $elm$json$Json$Decode$bool),
+						A2($elm$json$Json$Decode$field, 'ctrlKey', $elm$json$Json$Decode$bool),
+						A2($elm$json$Json$Decode$field, 'shiftKey', $elm$json$Json$Decode$bool),
+						A2(
+							$elm$json$Json$Decode$map,
+							$elm$core$String$toUpper,
+							A2($elm$json$Json$Decode$field, 'key', $elm$json$Json$Decode$string))))),
+				function () {
+				var _v0 = model.activeHelp;
+				if (_v0.$ === 'Just') {
+					return $elm$browser$Browser$Events$onClick(
+						$elm$json$Json$Decode$succeed($author$project$Update$UserClicked));
+				} else {
+					return $elm$core$Platform$Sub$none;
+				}
+			}(),
+				function () {
+				var _v1 = model.dragHandleState;
+				if (_v1.$ === 'Static') {
+					return $elm$core$Platform$Sub$none;
+				} else {
+					return $elm$core$Platform$Sub$batch(
+						_List_fromArray(
+							[
+								$elm$browser$Browser$Events$onMouseMove(
+								A3($elm$json$Json$Decode$map2, $author$project$Update$UserMouseMoved, $author$project$Update$decodeButtons, $author$project$Update$decodeFraction)),
+								$elm$browser$Browser$Events$onMouseUp(
+								A2($elm$json$Json$Decode$map, $author$project$Update$UserMouseUpped, $author$project$Update$decodeFraction))
+							]));
+				}
+			}(),
 				$author$project$Incoming$iPbnStatus(
 				function (psResult) {
 					if (psResult.$ === 'Ok') {
 						var ps = psResult.a;
-						return $author$project$Update$BackendSentPbnStatus(ps);
+						return A2(
+							$author$project$Update$BackendSentPbnStatus,
+							{speculative: false},
+							ps);
 					} else {
 						var e = psResult.a;
-						var _v2 = A2($elm$core$Debug$log, 'error', e);
-						return $author$project$Update$BackendSentPbnStatus(
+						var _v3 = A2($elm$core$Debug$log, 'status error', e);
+						return A2(
+							$author$project$Update$BackendSentPbnStatus,
+							{speculative: false},
+							{canUndo: false, cells: _List_Nil, output: $elm$core$Maybe$Nothing});
+					}
+				}),
+				$author$project$Incoming$iPbnSpeculativeStatus(
+				function (psResult) {
+					if (psResult.$ === 'Ok') {
+						var ps = psResult.a;
+						return A2(
+							$author$project$Update$BackendSentPbnStatus,
+							{speculative: true},
+							ps);
+					} else {
+						var e = psResult.a;
+						var _v5 = A2($elm$core$Debug$log, 'speculative status error', e);
+						return A2(
+							$author$project$Update$BackendSentPbnStatus,
+							{speculative: true},
 							{canUndo: false, cells: _List_Nil, output: $elm$core$Maybe$Nothing});
 					}
 				}),
@@ -5816,10 +6649,52 @@ var $author$project$Update$subscriptions = function (_v0) {
 						return $author$project$Update$BackendSentValidGoalMetadata(vgm);
 					} else {
 						return $author$project$Update$BackendSentValidGoalMetadata(
-							{choices: _List_Nil, goalName: ''});
+							{goals: _List_Nil});
 					}
 				})
 			]));
+};
+var $elm$core$Result$toMaybe = function (result) {
+	if (result.$ === 'Ok') {
+		var v = result.a;
+		return $elm$core$Maybe$Just(v);
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
+var $author$project$Version$build = '3983489';
+var $elm$core$Debug$toString = _Debug_toString;
+var $author$project$Update$encodeMsg = function (msg) {
+	return $elm$json$Json$Encode$string(
+		$elm$core$Debug$toString(msg));
+};
+var $elm$json$Json$Encode$bool = _Json_wrap;
+var $elm$json$Json$Encode$int = _Json_wrap;
+var $author$project$Outgoing$oLog = _Platform_outgoingPort(
+	'oLog',
+	function ($) {
+		return $elm$json$Json$Encode$object(
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					'build',
+					$elm$json$Json$Encode$string($.build)),
+					_Utils_Tuple2(
+					'logfmt',
+					$elm$json$Json$Encode$int($.logfmt)),
+					_Utils_Tuple2(
+					'msg',
+					$elm$core$Basics$identity($.msg)),
+					_Utils_Tuple2(
+					'partid',
+					$elm$json$Json$Encode$string($.partid)),
+					_Utils_Tuple2(
+					'sound',
+					$elm$json$Json$Encode$bool($.sound))
+				]));
+	});
+var $author$project$Model$Moving = function (a) {
+	return {$: 'Moving', a: a};
 };
 var $elm$core$List$any = F2(
 	function (isOkay, list) {
@@ -5889,56 +6764,6 @@ var $author$project$Assoc$get = F2(
 			}
 		}
 	});
-var $author$project$Core$Blank = {$: 'Blank'};
-var $author$project$Core$ParseFail = {$: 'ParseFail'};
-var $author$project$Core$ParseSuccess = function (a) {
-	return {$: 'ParseSuccess', a: a};
-};
-var $elm$core$Maybe$map = F2(
-	function (f, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return $elm$core$Maybe$Just(
-				f(value));
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
-var $elm$core$String$toLower = _String_toLower;
-var $elm$core$String$trim = _String_trim;
-var $author$project$Core$parse = F2(
-	function (vt, str) {
-		if ($elm$core$String$isEmpty(
-			$elm$core$String$trim(str))) {
-			return $author$project$Core$Blank;
-		} else {
-			switch (vt.$) {
-				case 'VTInt':
-					return A2(
-						$elm$core$Maybe$withDefault,
-						$author$project$Core$ParseFail,
-						A2(
-							$elm$core$Maybe$map,
-							A2($elm$core$Basics$composeR, $author$project$Core$VInt, $author$project$Core$ParseSuccess),
-							$elm$core$String$toInt(str)));
-				case 'VTBool':
-					var _v1 = $elm$core$String$toLower(str);
-					switch (_v1) {
-						case 'true':
-							return $author$project$Core$ParseSuccess(
-								$author$project$Core$VBool(true));
-						case 'false':
-							return $author$project$Core$ParseSuccess(
-								$author$project$Core$VBool(false));
-						default:
-							return $author$project$Core$ParseFail;
-					}
-				default:
-					return $author$project$Core$ParseSuccess(
-						$author$project$Core$VStr(str));
-			}
-		}
-	});
 var $author$project$Core$consistent = F2(
 	function (fact, args) {
 		return A2(
@@ -5966,34 +6791,6 @@ var $author$project$Core$consistent = F2(
 				}),
 			fact.args);
 	});
-var $elm$core$List$maybeCons = F3(
-	function (f, mx, xs) {
-		var _v0 = f(mx);
-		if (_v0.$ === 'Just') {
-			var x = _v0.a;
-			return A2($elm$core$List$cons, x, xs);
-		} else {
-			return xs;
-		}
-	});
-var $elm$core$List$filterMap = F2(
-	function (f, xs) {
-		return A3(
-			$elm$core$List$foldr,
-			$elm$core$List$maybeCons(f),
-			_List_Nil,
-			xs);
-	});
-var $author$project$Assoc$map = function (f) {
-	return $elm$core$List$map(
-		function (_v0) {
-			var x = _v0.a;
-			var y = _v0.b;
-			return _Utils_Tuple2(
-				x,
-				A2(f, x, y));
-		});
-};
 var $elm$core$List$sortBy = _List_sortBy;
 var $elm$core$List$member = F2(
 	function (x, xs) {
@@ -6041,7 +6838,7 @@ var $author$project$Core$unparse = function (v) {
 			return s;
 	}
 };
-var $author$project$Update$consistentSuggestions = F2(
+var $author$project$Update$consistentMetadataSuggestions = F2(
 	function (goalFact, choices) {
 		return A2(
 			$author$project$Assoc$map,
@@ -6070,6 +6867,47 @@ var $author$project$Update$consistentSuggestions = F2(
 				}),
 			goalFact.args);
 	});
+var $author$project$Outgoing$oPbnUndo = _Platform_outgoingPort(
+	'oPbnUndo',
+	function ($) {
+		return $elm$json$Json$Encode$object(_List_Nil);
+	});
+var $author$project$Outgoing$oScrollIntoView = _Platform_outgoingPort(
+	'oScrollIntoView',
+	function ($) {
+		return $elm$json$Json$Encode$object(
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					'selector',
+					$elm$json$Json$Encode$string($.selector)),
+					_Utils_Tuple2(
+					'smooth',
+					$elm$json$Json$Encode$bool($.smooth))
+				]));
+	});
+var $author$project$Update$doUndo = function (model) {
+	var _v0 = model.pbnStatus;
+	if (_v0.$ === 'Just') {
+		var status = _v0.a;
+		return status.canUndo ? _Utils_Tuple2(
+			model,
+			$elm$core$Platform$Cmd$batch(
+				_List_fromArray(
+					[
+						$author$project$Outgoing$oPbnUndo(
+						{}),
+						$author$project$Outgoing$oScrollIntoView(
+						{selector: '#active-choice-cell', smooth: false})
+					]))) : _Utils_Tuple2(
+			_Utils_update(
+				model,
+				{pbnStatus: $elm$core$Maybe$Nothing}),
+			$elm$core$Platform$Cmd$none);
+	} else {
+		return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
+	}
+};
 var $author$project$Core$example = function (library) {
 	var propName = 'P_RnaSeq';
 	var goalName = 'DifferentialGeneExpression';
@@ -6085,25 +6923,24 @@ var $author$project$Core$example = function (library) {
 			props: _List_fromArray(
 				[
 					$elm$core$Maybe$Just(
-					{
-						args: _List_fromArray(
-							[
-								_Utils_Tuple2(
-								'sample_sheet',
-								_Utils_Tuple2('sample_sheet.csv', $author$project$Core$VTStr)),
-								_Utils_Tuple2(
-								'comparison_sheet',
-								_Utils_Tuple2('comparison_sheet.csv', $author$project$Core$VTStr))
-							]),
-						name: propName,
-						sig: propSig
-					})
+					{args: _List_Nil, name: propName, sig: propSig})
 				])
 		};
 	} else {
 		return {goal: $elm$core$Maybe$Nothing, props: _List_Nil};
 	}
 };
+var $elm$core$List$filter = F2(
+	function (isGood, list) {
+		return A3(
+			$elm$core$List$foldr,
+			F2(
+				function (x, xs) {
+					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
+				}),
+			_List_Nil,
+			list);
+	});
 var $author$project$Core$fresh = F2(
 	function (name, sig) {
 		return {
@@ -6169,21 +7006,9 @@ var $author$project$Core$insert = F3(
 				{props: newProps});
 		}
 	});
-var $elm$core$Basics$neq = _Utils_notEqual;
-var $elm$json$Json$Encode$object = function (pairs) {
-	return _Json_wrap(
-		A3(
-			$elm$core$List$foldl,
-			F2(
-				function (_v0, obj) {
-					var k = _v0.a;
-					var v = _v0.b;
-					return A3(_Json_addField, k, v, obj);
-				}),
-			_Json_emptyObject(_Utils_Tuple0),
-			pairs));
+var $author$project$Assoc$keys = function (xys) {
+	return A2($elm$core$List$map, $elm$core$Tuple$first, xys);
 };
-var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Outgoing$oDownload = _Platform_outgoingPort(
 	'oDownload',
 	function ($) {
@@ -6198,7 +7023,6 @@ var $author$project$Outgoing$oDownload = _Platform_outgoingPort(
 					$elm$json$Json$Encode$string($.text))
 				]));
 	});
-var $elm$json$Json$Encode$int = _Json_wrap;
 var $author$project$Outgoing$oPbnChoose = _Platform_outgoingPort(
 	'oPbnChoose',
 	function ($) {
@@ -6218,23 +7042,21 @@ var $author$project$Outgoing$oPbnInit = _Platform_outgoingPort(
 				[
 					_Utils_Tuple2(
 					'programSource',
-					$elm$json$Json$Encode$string($.programSource))
+					$elm$json$Json$Encode$string($.programSource)),
+					_Utils_Tuple2(
+					'sound',
+					$elm$json$Json$Encode$bool($.sound))
 				]));
 	});
-var $author$project$Outgoing$oPbnUndo = _Platform_outgoingPort(
-	'oPbnUndo',
-	function ($) {
-		return $elm$json$Json$Encode$object(_List_Nil);
-	});
-var $author$project$Outgoing$oScrollIntoView = _Platform_outgoingPort(
-	'oScrollIntoView',
+var $author$project$Outgoing$oPbnSpeculate = _Platform_outgoingPort(
+	'oPbnSpeculate',
 	function ($) {
 		return $elm$json$Json$Encode$object(
 			_List_fromArray(
 				[
 					_Utils_Tuple2(
-					'selector',
-					$elm$json$Json$Encode$string($.selector))
+					'choice',
+					$elm$json$Json$Encode$int($.choice))
 				]));
 	});
 var $author$project$Util$indexedFilter = F2(
@@ -6254,6 +7076,7 @@ var $author$project$Util$indexedFilter = F2(
 					}),
 				xs));
 	});
+var $elm$core$Basics$neq = _Utils_notEqual;
 var $author$project$Core$remove = F2(
 	function (i, prog) {
 		var newProps = A2(
@@ -6415,207 +7238,18 @@ var $author$project$Update$setMetadataChoice = F2(
 				});
 		}
 	});
-var $author$project$Compile$value = function (v) {
-	switch (v.$) {
-		case 'VInt':
-			var n = v.a;
-			return $elm$core$String$fromInt(n);
-		case 'VBool':
-			if (v.a) {
-				return 'true';
-			} else {
-				return 'false';
-			}
-		default:
-			var s = v.a;
-			return '\"' + (s + '\"');
-	}
-};
-var $author$project$Compile$arg = F2(
-	function (argName, _v0) {
-		var v = _v0.a;
-		return 'args.' + (argName + (' = ' + $author$project$Compile$value(v)));
-	});
-var $elm$core$List$isEmpty = function (xs) {
-	if (!xs.b) {
-		return true;
-	} else {
-		return false;
-	}
-};
-var $author$project$Assoc$mapCollapse = function (f) {
-	return $elm$core$List$map(
-		function (_v0) {
-			var x = _v0.a;
-			var y = _v0.b;
-			return A2(f, x, y);
-		});
-};
-var $author$project$Compile$factBody = F2(
-	function (name, args) {
-		return 'name = \"' + (name + ('\"\n' + ($elm$core$List$isEmpty(args) ? 'args = {}' : A2(
-			$elm$core$String$join,
-			'\n',
-			A2($author$project$Assoc$mapCollapse, $author$project$Compile$arg, args)))));
-	});
-var $author$project$Compile$fact = F2(
-	function (prefix, f) {
-		return _Utils_ap(
-			prefix,
-			A2($author$project$Compile$factBody, f.name, f.args));
-	});
-var $author$project$Compile$goal = function (f) {
-	return A2($author$project$Compile$fact, '[Goal]\n', f);
-};
-var $author$project$Compile$prop = function (f) {
-	return A2($author$project$Compile$fact, '[[Prop]]\n', f);
-};
-var $author$project$Compile$props = function (fs) {
-	return $elm$core$List$isEmpty(fs) ? 'Prop = []' : A2(
-		$elm$core$String$join,
-		'\n\n',
-		A2($elm$core$List$map, $author$project$Compile$prop, fs));
-};
-var $author$project$Compile$compile = function (prog) {
-	return $author$project$Compile$props(prog.props) + ('\n\n' + $author$project$Compile$goal(prog.goal));
-};
-var $elm$core$Maybe$andThen = F2(
-	function (callback, maybeValue) {
-		if (maybeValue.$ === 'Just') {
-			var value = maybeValue.a;
-			return callback(value);
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
-var $author$project$Util$sequence = function (xs) {
-	var result = A2(
-		$elm$core$List$filterMap,
-		function (x) {
-			return x;
-		},
-		xs);
-	return _Utils_eq(
-		$elm$core$List$length(xs),
-		$elm$core$List$length(result)) ? $elm$core$Maybe$Just(result) : $elm$core$Maybe$Nothing;
-};
-var $author$project$Assoc$sequence = function (a) {
-	return $author$project$Util$sequence(
-		A2(
-			$author$project$Assoc$mapCollapse,
-			F2(
-				function (k, mv) {
-					return A2(
-						$elm$core$Maybe$map,
-						function (v) {
-							return _Utils_Tuple2(k, v);
-						},
-						mv);
-				}),
-			a));
-};
-var $author$project$Complete$fillHole = function (vt) {
-	switch (vt.$) {
-		case 'VTInt':
-			return $author$project$Core$VInt(0);
-		case 'VTBool':
-			return $author$project$Core$VBool(false);
-		default:
-			return $author$project$Core$VStr('');
-	}
-};
-var $author$project$Complete$value = F3(
-	function (allowHoles, vt, str) {
-		var _v0 = A2($author$project$Core$parse, vt, str);
-		if (_v0.$ === 'ParseSuccess') {
-			var v = _v0.a;
-			return $elm$core$Maybe$Just(v);
-		} else {
-			return allowHoles ? $elm$core$Maybe$Just(
-				$author$project$Complete$fillHole(vt)) : $elm$core$Maybe$Nothing;
-		}
-	});
-var $author$project$Complete$fact = F2(
-	function (allowHoles, f) {
-		return A2(
-			$elm$core$Maybe$map,
-			function (args) {
-				return {args: args, name: f.name, sig: f.sig};
-			},
-			$author$project$Assoc$sequence(
-				A2(
-					$author$project$Assoc$map,
-					F2(
-						function (_v0, _v1) {
-							var a = _v1.a;
-							var vt = _v1.b;
-							return A2(
-								$elm$core$Maybe$map,
-								function (v) {
-									return _Utils_Tuple2(v, vt);
-								},
-								A3($author$project$Complete$value, allowHoles, vt, a));
-						}),
-					f.args)));
-	});
-var $elm$core$Maybe$map2 = F3(
-	function (func, ma, mb) {
-		if (ma.$ === 'Nothing') {
-			return $elm$core$Maybe$Nothing;
-		} else {
-			var a = ma.a;
-			if (mb.$ === 'Nothing') {
-				return $elm$core$Maybe$Nothing;
-			} else {
-				var b = mb.a;
-				return $elm$core$Maybe$Just(
-					A2(func, a, b));
-			}
-		}
-	});
-var $author$project$Complete$complete = F2(
-	function (_v0, prog) {
-		var allowGoalHoles = _v0.allowGoalHoles;
-		return $elm$core$List$isEmpty(prog.props) ? $elm$core$Maybe$Nothing : A3(
-			$elm$core$Maybe$map2,
-			F2(
-				function (p, g) {
-					return {goal: g, props: p};
-				}),
-			$author$project$Util$sequence(
-				A2(
-					$elm$core$List$map,
-					$elm$core$Maybe$andThen(
-						$author$project$Complete$fact(false)),
-					prog.props)),
-			A2(
-				$elm$core$Maybe$andThen,
-				$author$project$Complete$fact(allowGoalHoles),
-				prog.goal));
-	});
-var $author$project$Outgoing$oPbnCheck = _Platform_outgoingPort(
-	'oPbnCheck',
-	function ($) {
-		return $elm$json$Json$Encode$object(
-			_List_fromArray(
-				[
-					_Utils_Tuple2(
-					'programSource',
-					$elm$json$Json$Encode$string($.programSource))
-				]));
-	});
 var $author$project$Update$syncGoalSuggestions = function (_v0) {
 	var model = _v0.a;
 	var cmd = _v0.b;
 	var _v1 = A2(
 		$elm$core$Maybe$map,
-		$author$project$Compile$compile,
+		$author$project$Compile$props,
 		A2(
-			$author$project$Complete$complete,
-			{allowGoalHoles: true},
+			$author$project$Complete$completeProps,
+			{allowPropHoles: true},
 			model.program));
 	if (_v1.$ === 'Just') {
-		var programSource = _v1.a;
+		var propsSource = _v1.a;
 		return _Utils_Tuple2(
 			model,
 			$elm$core$Platform$Cmd$batch(
@@ -6623,17 +7257,26 @@ var $author$project$Update$syncGoalSuggestions = function (_v0) {
 					[
 						cmd,
 						$author$project$Outgoing$oPbnCheck(
-						{programSource: programSource})
+						{propsSource: propsSource})
 					])));
 	} else {
 		return _Utils_Tuple2(
 			_Utils_update(
 				model,
-				{goalSuggestions: _List_Nil}),
+				{currentGoalMetadataSuggestions: _List_Nil, goalSuggestions: _List_Nil}),
 			cmd);
 	}
 };
-var $author$project$Update$update = F2(
+var $author$project$Model$toFraction = function (dragState) {
+	if (dragState.$ === 'Static') {
+		var fraction = dragState.a;
+		return fraction;
+	} else {
+		var fraction = dragState.a;
+		return fraction;
+	}
+};
+var $author$project$Update$update_ = F2(
 	function (msg, model) {
 		switch (msg.$) {
 			case 'Nop':
@@ -6660,29 +7303,37 @@ var $author$project$Update$update = F2(
 						return model;
 					} else {
 						var sig = _v1.a;
+						var intermediateProgram = A3(
+							$author$project$Core$set,
+							pi,
+							$elm$core$Maybe$Just(
+								A2($author$project$Core$fresh, name, sig)),
+							model.program);
+						var newProgram = function () {
+							if (pi.$ === 'Goal') {
+								return intermediateProgram;
+							} else {
+								return _Utils_update(
+									intermediateProgram,
+									{goal: $elm$core$Maybe$Nothing});
+							}
+						}();
 						return _Utils_update(
 							model,
-							{
-								pbnStatus: $elm$core$Maybe$Nothing,
-								program: A3(
-									$author$project$Core$set,
-									pi,
-									$elm$core$Maybe$Just(
-										A2($author$project$Core$fresh, name, sig)),
-									model.program)
-							});
+							{pbnStatus: $elm$core$Maybe$Nothing, program: newProgram});
 					}
 				}();
 				return $author$project$Update$syncGoalSuggestions(
 					_Utils_Tuple2(newModel, $elm$core$Platform$Cmd$none));
 			case 'UserClearedStep':
 				var pi = msg.a;
+				var intermediateProgram = A3($author$project$Core$set, pi, $elm$core$Maybe$Nothing, model.program);
+				var newProgram = _Utils_update(
+					intermediateProgram,
+					{goal: $elm$core$Maybe$Nothing});
 				var newModel = _Utils_update(
 					model,
-					{
-						pbnStatus: $elm$core$Maybe$Nothing,
-						program: A3($author$project$Core$set, pi, $elm$core$Maybe$Nothing, model.program)
-					});
+					{pbnStatus: $elm$core$Maybe$Nothing, program: newProgram});
 				return $author$project$Update$syncGoalSuggestions(
 					_Utils_Tuple2(newModel, $elm$core$Platform$Cmd$none));
 			case 'UserRemovedStep':
@@ -6704,19 +7355,21 @@ var $author$project$Update$update = F2(
 						A4($author$project$Update$setArgument, pi, param, str, model),
 						$elm$core$Platform$Cmd$none));
 			case 'UserStartedNavigation':
-				var x = msg.a;
+				var programSource = msg.a.programSource;
 				return _Utils_Tuple2(
 					model,
 					$elm$core$Platform$Cmd$batch(
 						_List_fromArray(
 							[
 								$author$project$Outgoing$oScrollIntoView(
-								{selector: '#navigation-pane'}),
-								$author$project$Outgoing$oPbnInit(x)
+								{selector: '#active-choice-cell', smooth: false}),
+								$author$project$Outgoing$oPbnInit(
+								{programSource: programSource, sound: model.sound})
 							])));
 			case 'UserSelectedFunction':
 				var cellIndex = msg.a.cellIndex;
 				var functionIndex = msg.b;
+				var speculateChoice = msg.c;
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Update$setFunctionChoice,
@@ -6725,15 +7378,32 @@ var $author$project$Update$update = F2(
 							functionIndex: $elm$core$Maybe$Just(functionIndex)
 						},
 						model),
-					$elm$core$Platform$Cmd$none);
+					$elm$core$Platform$Cmd$batch(
+						_List_fromArray(
+							[
+								$author$project$Outgoing$oScrollIntoView(
+								{selector: '#active-choice-cell', smooth: true}),
+								function () {
+								if (speculateChoice.$ === 'Just') {
+									var choice = speculateChoice.a;
+									return $author$project$Outgoing$oPbnSpeculate(
+										{choice: choice});
+								} else {
+									return $elm$core$Platform$Cmd$none;
+								}
+							}()
+							])));
 			case 'UserDeselectedFunction':
 				var cellIndex = msg.a.cellIndex;
 				return _Utils_Tuple2(
 					A2(
 						$author$project$Update$setFunctionChoice,
 						{cellIndex: cellIndex, functionIndex: $elm$core$Maybe$Nothing},
-						model),
-					$elm$core$Platform$Cmd$none);
+						_Utils_update(
+							model,
+							{speculativePbnStatus: $elm$core$Maybe$Nothing})),
+					$author$project$Outgoing$oScrollIntoView(
+						{selector: '#active-choice-cell', smooth: true}));
 			case 'UserSelectedMetadata':
 				var cellIndex = msg.a.cellIndex;
 				var functionIndex = msg.a.functionIndex;
@@ -6748,8 +7418,14 @@ var $author$project$Update$update = F2(
 				var choice = msg.a;
 				return _Utils_Tuple2(
 					model,
-					$author$project$Outgoing$oPbnChoose(
-						{choice: choice}));
+					$elm$core$Platform$Cmd$batch(
+						_List_fromArray(
+							[
+								$author$project$Outgoing$oPbnChoose(
+								{choice: choice}),
+								$author$project$Outgoing$oScrollIntoView(
+								{selector: '#active-choice-cell', smooth: false})
+							])));
 			case 'UserRequestedDownload':
 				var x = msg.a;
 				return _Utils_Tuple2(
@@ -6764,40 +7440,140 @@ var $author$project$Update$update = F2(
 						}),
 					$elm$core$Platform$Cmd$none);
 			case 'UserClickedUndo':
-				return _Utils_Tuple2(
-					model,
-					$author$project$Outgoing$oPbnUndo(
-						{}));
-			case 'BackendSentPbnStatus':
-				var status = msg.a;
+				return $author$project$Update$doUndo(model);
+			case 'UserClickedHelp':
+				var id = msg.a;
+				return _Utils_eq(
+					model.activeHelp,
+					$elm$core$Maybe$Just(id)) ? _Utils_Tuple2(
+					_Utils_update(
+						model,
+						{activeHelp: $elm$core$Maybe$Nothing}),
+					$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
+					_Utils_update(
+						model,
+						{
+							activeHelp: $elm$core$Maybe$Just(id)
+						}),
+					$elm$core$Platform$Cmd$none);
+			case 'UserPressedShortcut':
+				var cmd = msg.a.cmd;
+				var ctrl = msg.a.ctrl;
+				var key = msg.a.key;
+				return ((cmd || ctrl) && (key === 'Z')) ? $author$project$Update$doUndo(model) : _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
+			case 'UserMouseDownedHandle':
 				return _Utils_Tuple2(
 					_Utils_update(
 						model,
 						{
-							pbnStatus: $elm$core$Maybe$Just(status)
+							dragHandleState: $author$project$Model$Moving(
+								$author$project$Model$toFraction(model.dragHandleState))
+						}),
+					$elm$core$Platform$Cmd$none);
+			case 'UserClicked':
+				return _Utils_Tuple2(
+					_Utils_update(
+						model,
+						{activeHelp: $elm$core$Maybe$Nothing}),
+					$elm$core$Platform$Cmd$none);
+			case 'UserMouseMoved':
+				var isDown = msg.a;
+				var fraction = msg.b;
+				return _Utils_Tuple2(
+					_Utils_update(
+						model,
+						{
+							dragHandleState: isDown ? $author$project$Model$Moving(fraction) : $author$project$Model$Static(
+								$author$project$Model$toFraction(model.dragHandleState))
+						}),
+					$elm$core$Platform$Cmd$none);
+			case 'UserMouseUpped':
+				var fraction = msg.a;
+				return _Utils_Tuple2(
+					_Utils_update(
+						model,
+						{
+							dragHandleState: $author$project$Model$Static(fraction)
+						}),
+					$elm$core$Platform$Cmd$none);
+			case 'BackendSentPbnStatus':
+				var speculative = msg.a.speculative;
+				var status = msg.b;
+				return _Utils_Tuple2(
+					speculative ? _Utils_update(
+						model,
+						{
+							speculativePbnStatus: $elm$core$Maybe$Just(status)
+						}) : _Utils_update(
+						model,
+						{
+							pbnStatus: $elm$core$Maybe$Just(status),
+							speculativePbnStatus: $elm$core$Maybe$Nothing
 						}),
 					$elm$core$Platform$Cmd$none);
 			default:
-				var goalName = msg.a.goalName;
-				var choices = msg.a.choices;
-				var _v2 = model.program.goal;
-				if (_v2.$ === 'Nothing') {
-					return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
+				var goals = msg.a.goals;
+				var intermediateModel = _Utils_update(
+					model,
+					{
+						goalSuggestions: $author$project$Assoc$keys(
+							A2(
+								$elm$core$List$filter,
+								function (_v6) {
+									var v = _v6.b;
+									return !$elm$core$List$isEmpty(v);
+								},
+								goals))
+					});
+				var _v4 = model.program.goal;
+				if (_v4.$ === 'Nothing') {
+					return _Utils_Tuple2(intermediateModel, $elm$core$Platform$Cmd$none);
 				} else {
-					var goalFact = _v2.a;
-					return (!_Utils_eq(goalFact.name, goalName)) ? _Utils_Tuple2(model, $elm$core$Platform$Cmd$none) : _Utils_Tuple2(
-						_Utils_update(
-							model,
-							{
-								goalSuggestions: A2($author$project$Update$consistentSuggestions, goalFact, choices)
-							}),
-						$elm$core$Platform$Cmd$none);
+					var goalFact = _v4.a;
+					var _v5 = A2($author$project$Assoc$get, goalFact.name, goals);
+					if (_v5.$ === 'Nothing') {
+						return _Utils_Tuple2(intermediateModel, $elm$core$Platform$Cmd$none);
+					} else {
+						var choices = _v5.a;
+						return _Utils_Tuple2(
+							_Utils_update(
+								intermediateModel,
+								{
+									currentGoalMetadataSuggestions: A2($author$project$Update$consistentMetadataSuggestions, goalFact, choices)
+								}),
+							$elm$core$Platform$Cmd$none);
+					}
 				}
 		}
 	});
-var $elm$html$Html$a = _VirtualDom_node('a');
+var $author$project$Update$update = F2(
+	function (msg, oldModel) {
+		var _v0 = oldModel.partid;
+		if (_v0.$ === 'Just') {
+			var partid = _v0.a;
+			var _v1 = A2($author$project$Update$update_, msg, oldModel);
+			var newModel = _v1.a;
+			var cmd = _v1.b;
+			return _Utils_Tuple2(
+				newModel,
+				$elm$core$Platform$Cmd$batch(
+					_List_fromArray(
+						[
+							cmd,
+							$author$project$Outgoing$oLog(
+							{
+								build: $author$project$Version$build,
+								logfmt: 0,
+								msg: $author$project$Update$encodeMsg(msg),
+								partid: partid,
+								sound: oldModel.sound
+							})
+						])));
+		} else {
+			return A2($author$project$Update$update_, msg, oldModel);
+		}
+	});
 var $elm$html$Html$b = _VirtualDom_node('b');
-var $author$project$Version$build = '5e966d5';
 var $elm$html$Html$Attributes$stringProperty = F2(
 	function (key, string) {
 		return A2(
@@ -6806,18 +7582,6 @@ var $elm$html$Html$Attributes$stringProperty = F2(
 			$elm$json$Json$Encode$string(string));
 	});
 var $elm$html$Html$Attributes$class = $elm$html$Html$Attributes$stringProperty('className');
-var $author$project$View$circled = $elm$html$Html$Attributes$class('circled');
-var $elm$core$List$filter = F2(
-	function (isGood, list) {
-		return A3(
-			$elm$core$List$foldr,
-			F2(
-				function (x, xs) {
-					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
-				}),
-			_List_Nil,
-			list);
-	});
 var $elm$core$Tuple$second = function (_v0) {
 	var y = _v0.b;
 	return y;
@@ -6832,109 +7596,1710 @@ var $elm$html$Html$Attributes$classList = function (classes) {
 				$elm$core$Tuple$first,
 				A2($elm$core$List$filter, $elm$core$Tuple$second, classes))));
 };
+var $elm$virtual_dom$VirtualDom$attribute = F2(
+	function (key, value) {
+		return A2(
+			_VirtualDom_attribute,
+			_VirtualDom_noOnOrFormAction(key),
+			_VirtualDom_noJavaScriptOrHtmlUri(value));
+	});
+var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
+var $elm$html$Html$details = _VirtualDom_node('details');
 var $elm$html$Html$div = _VirtualDom_node('div');
-var $elm$html$Html$Attributes$download = function (fileName) {
-	return A2($elm$html$Html$Attributes$stringProperty, 'download', fileName);
-};
-var $elm$html$Html$Attributes$height = function (n) {
-	return A2(
-		_VirtualDom_attribute,
-		'height',
-		$elm$core$String$fromInt(n));
-};
-var $elm$html$Html$Attributes$href = function (url) {
-	return A2(
-		$elm$html$Html$Attributes$stringProperty,
-		'href',
-		_VirtualDom_noJavaScriptUri(url));
-};
-var $elm$html$Html$i = _VirtualDom_node('i');
+var $elm$html$Html$h2 = _VirtualDom_node('h2');
 var $elm$html$Html$Attributes$id = $elm$html$Html$Attributes$stringProperty('id');
-var $elm$html$Html$img = _VirtualDom_node('img');
-var $elm$html$Html$li = _VirtualDom_node('li');
-var $author$project$View$menuBar = F4(
-	function (attrs, left, middle, right) {
+var $elm$core$Maybe$isJust = function (maybe) {
+	if (maybe.$ === 'Just') {
+		return true;
+	} else {
+		return false;
+	}
+};
+var $elm_explorations$markdown$Markdown$toHtmlWith = _Markdown_toHtml;
+var $author$project$View$markdown = F2(
+	function (attrs, s) {
+		return A3(
+			$elm_explorations$markdown$Markdown$toHtmlWith,
+			{
+				defaultHighlighting: $elm$core$Maybe$Nothing,
+				githubFlavored: $elm$core$Maybe$Just(
+					{breaks: false, tables: true}),
+				sanitize: false,
+				smartypants: true
+			},
+			A2(
+				$elm$core$List$cons,
+				$elm$html$Html$Attributes$class('markdown'),
+				attrs),
+			s);
+	});
+var $elm$html$Html$code = _VirtualDom_node('code');
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$HCode = function (a) {
+	return {$: 'HCode', a: a};
+};
+var $elm$core$Result$map = F2(
+	function (func, ra) {
+		if (ra.$ === 'Ok') {
+			var a = ra.a;
+			return $elm$core$Result$Ok(
+				func(a));
+		} else {
+			var e = ra.a;
+			return $elm$core$Result$Err(e);
+		}
+	});
+var $elm$parser$Parser$DeadEnd = F3(
+	function (row, col, problem) {
+		return {col: col, problem: problem, row: row};
+	});
+var $elm$parser$Parser$problemToDeadEnd = function (p) {
+	return A3($elm$parser$Parser$DeadEnd, p.row, p.col, p.problem);
+};
+var $elm$parser$Parser$Advanced$bagToList = F2(
+	function (bag, list) {
+		bagToList:
+		while (true) {
+			switch (bag.$) {
+				case 'Empty':
+					return list;
+				case 'AddRight':
+					var bag1 = bag.a;
+					var x = bag.b;
+					var $temp$bag = bag1,
+						$temp$list = A2($elm$core$List$cons, x, list);
+					bag = $temp$bag;
+					list = $temp$list;
+					continue bagToList;
+				default:
+					var bag1 = bag.a;
+					var bag2 = bag.b;
+					var $temp$bag = bag1,
+						$temp$list = A2($elm$parser$Parser$Advanced$bagToList, bag2, list);
+					bag = $temp$bag;
+					list = $temp$list;
+					continue bagToList;
+			}
+		}
+	});
+var $elm$parser$Parser$Advanced$run = F2(
+	function (_v0, src) {
+		var parse = _v0.a;
+		var _v1 = parse(
+			{col: 1, context: _List_Nil, indent: 1, offset: 0, row: 1, src: src});
+		if (_v1.$ === 'Good') {
+			var value = _v1.b;
+			return $elm$core$Result$Ok(value);
+		} else {
+			var bag = _v1.b;
+			return $elm$core$Result$Err(
+				A2($elm$parser$Parser$Advanced$bagToList, bag, _List_Nil));
+		}
+	});
+var $elm$parser$Parser$run = F2(
+	function (parser, source) {
+		var _v0 = A2($elm$parser$Parser$Advanced$run, parser, source);
+		if (_v0.$ === 'Ok') {
+			var a = _v0.a;
+			return $elm$core$Result$Ok(a);
+		} else {
+			var problems = _v0.a;
+			return $elm$core$Result$Err(
+				A2($elm$core$List$map, $elm$parser$Parser$problemToDeadEnd, problems));
+		}
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default = {$: 'Default'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style1 = {$: 'Style1'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style2 = {$: 'Style2'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style3 = {$: 'Style3'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style4 = {$: 'Style4'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style5 = {$: 'Style5'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style6 = {$: 'Style6'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style7 = {$: 'Style7'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$syntaxToStyle = function (syntax) {
+	switch (syntax.$) {
+		case 'Number':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style1, 'py-n');
+		case 'String':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style2, 'py-s');
+		case 'Keyword':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style3, 'py-k');
+		case 'DeclarationKeyword':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style4, 'py-dk');
+		case 'Function':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style5, 'py-f');
+		case 'LiteralKeyword':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style6, 'py-lk');
+		case 'Param':
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Style7, 'py-p');
+		default:
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default, 'py-fe');
+	}
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$newLine = function (fragments) {
+	return {fragments: fragments, highlight: $elm$core$Maybe$Nothing};
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$LineBreak = {$: 'LineBreak'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Comment = {$: 'Comment'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toFragment = F2(
+	function (toStyle, _v0) {
+		var syntax = _v0.a;
+		var text = _v0.b;
+		switch (syntax.$) {
+			case 'Normal':
+				return {additionalClass: '', requiredStyle: $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default, text: text};
+			case 'Comment':
+				return {additionalClass: '', requiredStyle: $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Comment, text: text};
+			case 'LineBreak':
+				return {additionalClass: '', requiredStyle: $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default, text: text};
+			default:
+				var c = syntax.a;
+				var _v2 = toStyle(c);
+				var requiredStyle = _v2.a;
+				var additionalClass = _v2.b;
+				return {additionalClass: additionalClass, requiredStyle: requiredStyle, text: text};
+		}
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toLinesHelp = F3(
+	function (toStyle, _v0, _v1) {
+		var syntax = _v0.a;
+		var text = _v0.b;
+		var lines = _v1.a;
+		var fragments = _v1.b;
+		var maybeLastSyntax = _v1.c;
+		if (_Utils_eq(syntax, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$LineBreak)) {
+			return _Utils_Tuple3(
+				A2(
+					$elm$core$List$cons,
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$newLine(fragments),
+					lines),
+				_List_fromArray(
+					[
+						A2(
+						$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toFragment,
+						toStyle,
+						_Utils_Tuple2(syntax, text))
+					]),
+				$elm$core$Maybe$Nothing);
+		} else {
+			if (_Utils_eq(
+				$elm$core$Maybe$Just(syntax),
+				maybeLastSyntax)) {
+				if (fragments.b) {
+					var headFrag = fragments.a;
+					var tailFrags = fragments.b;
+					return _Utils_Tuple3(
+						lines,
+						A2(
+							$elm$core$List$cons,
+							_Utils_update(
+								headFrag,
+								{
+									text: _Utils_ap(text, headFrag.text)
+								}),
+							tailFrags),
+						maybeLastSyntax);
+				} else {
+					return _Utils_Tuple3(
+						lines,
+						A2(
+							$elm$core$List$cons,
+							A2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toFragment,
+								toStyle,
+								_Utils_Tuple2(syntax, text)),
+							fragments),
+						maybeLastSyntax);
+				}
+			} else {
+				return _Utils_Tuple3(
+					lines,
+					A2(
+						$elm$core$List$cons,
+						A2(
+							$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toFragment,
+							toStyle,
+							_Utils_Tuple2(syntax, text)),
+						fragments),
+					$elm$core$Maybe$Just(syntax));
+			}
+		}
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toLines = F2(
+	function (toStyle, revTokens) {
+		return function (_v0) {
+			var lines = _v0.a;
+			var frags = _v0.b;
+			return A2(
+				$elm$core$List$cons,
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$newLine(frags),
+				lines);
+		}(
+			A3(
+				$elm$core$List$foldl,
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toLinesHelp(toStyle),
+				_Utils_Tuple3(_List_Nil, _List_Nil, $elm$core$Maybe$Nothing),
+				revTokens));
+	});
+var $elm$parser$Parser$Advanced$Parser = function (a) {
+	return {$: 'Parser', a: a};
+};
+var $elm$parser$Parser$Advanced$Bad = F2(
+	function (a, b) {
+		return {$: 'Bad', a: a, b: b};
+	});
+var $elm$parser$Parser$Advanced$Good = F3(
+	function (a, b, c) {
+		return {$: 'Good', a: a, b: b, c: c};
+	});
+var $elm$parser$Parser$Advanced$loopHelp = F4(
+	function (p, state, callback, s0) {
+		loopHelp:
+		while (true) {
+			var _v0 = callback(state);
+			var parse = _v0.a;
+			var _v1 = parse(s0);
+			if (_v1.$ === 'Good') {
+				var p1 = _v1.a;
+				var step = _v1.b;
+				var s1 = _v1.c;
+				if (step.$ === 'Loop') {
+					var newState = step.a;
+					var $temp$p = p || p1,
+						$temp$state = newState,
+						$temp$callback = callback,
+						$temp$s0 = s1;
+					p = $temp$p;
+					state = $temp$state;
+					callback = $temp$callback;
+					s0 = $temp$s0;
+					continue loopHelp;
+				} else {
+					var result = step.a;
+					return A3($elm$parser$Parser$Advanced$Good, p || p1, result, s1);
+				}
+			} else {
+				var p1 = _v1.a;
+				var x = _v1.b;
+				return A2($elm$parser$Parser$Advanced$Bad, p || p1, x);
+			}
+		}
+	});
+var $elm$parser$Parser$Advanced$loop = F2(
+	function (state, callback) {
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s) {
+				return A4($elm$parser$Parser$Advanced$loopHelp, false, state, callback, s);
+			});
+	});
+var $elm$parser$Parser$Advanced$map = F2(
+	function (func, _v0) {
+		var parse = _v0.a;
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s0) {
+				var _v1 = parse(s0);
+				if (_v1.$ === 'Good') {
+					var p = _v1.a;
+					var a = _v1.b;
+					var s1 = _v1.c;
+					return A3(
+						$elm$parser$Parser$Advanced$Good,
+						p,
+						func(a),
+						s1);
+				} else {
+					var p = _v1.a;
+					var x = _v1.b;
+					return A2($elm$parser$Parser$Advanced$Bad, p, x);
+				}
+			});
+	});
+var $elm$parser$Parser$map = $elm$parser$Parser$Advanced$map;
+var $elm$parser$Parser$Advanced$Done = function (a) {
+	return {$: 'Done', a: a};
+};
+var $elm$parser$Parser$Advanced$Loop = function (a) {
+	return {$: 'Loop', a: a};
+};
+var $elm$parser$Parser$toAdvancedStep = function (step) {
+	if (step.$ === 'Loop') {
+		var s = step.a;
+		return $elm$parser$Parser$Advanced$Loop(s);
+	} else {
+		var a = step.a;
+		return $elm$parser$Parser$Advanced$Done(a);
+	}
+};
+var $elm$parser$Parser$loop = F2(
+	function (state, callback) {
+		return A2(
+			$elm$parser$Parser$Advanced$loop,
+			state,
+			function (s) {
+				return A2(
+					$elm$parser$Parser$map,
+					$elm$parser$Parser$toAdvancedStep,
+					callback(s));
+			});
+	});
+var $elm$parser$Parser$Done = function (a) {
+	return {$: 'Done', a: a};
+};
+var $elm$parser$Parser$Loop = function (a) {
+	return {$: 'Loop', a: a};
+};
+var $elm$parser$Parser$Advanced$andThen = F2(
+	function (callback, _v0) {
+		var parseA = _v0.a;
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s0) {
+				var _v1 = parseA(s0);
+				if (_v1.$ === 'Bad') {
+					var p = _v1.a;
+					var x = _v1.b;
+					return A2($elm$parser$Parser$Advanced$Bad, p, x);
+				} else {
+					var p1 = _v1.a;
+					var a = _v1.b;
+					var s1 = _v1.c;
+					var _v2 = callback(a);
+					var parseB = _v2.a;
+					var _v3 = parseB(s1);
+					if (_v3.$ === 'Bad') {
+						var p2 = _v3.a;
+						var x = _v3.b;
+						return A2($elm$parser$Parser$Advanced$Bad, p1 || p2, x);
+					} else {
+						var p2 = _v3.a;
+						var b = _v3.b;
+						var s2 = _v3.c;
+						return A3($elm$parser$Parser$Advanced$Good, p1 || p2, b, s2);
+					}
+				}
+			});
+	});
+var $elm$parser$Parser$andThen = $elm$parser$Parser$Advanced$andThen;
+var $elm$parser$Parser$UnexpectedChar = {$: 'UnexpectedChar'};
+var $elm$parser$Parser$Advanced$AddRight = F2(
+	function (a, b) {
+		return {$: 'AddRight', a: a, b: b};
+	});
+var $elm$parser$Parser$Advanced$DeadEnd = F4(
+	function (row, col, problem, contextStack) {
+		return {col: col, contextStack: contextStack, problem: problem, row: row};
+	});
+var $elm$parser$Parser$Advanced$Empty = {$: 'Empty'};
+var $elm$parser$Parser$Advanced$fromState = F2(
+	function (s, x) {
+		return A2(
+			$elm$parser$Parser$Advanced$AddRight,
+			$elm$parser$Parser$Advanced$Empty,
+			A4($elm$parser$Parser$Advanced$DeadEnd, s.row, s.col, x, s.context));
+	});
+var $elm$parser$Parser$Advanced$isSubChar = _Parser_isSubChar;
+var $elm$core$Basics$negate = function (n) {
+	return -n;
+};
+var $elm$parser$Parser$Advanced$chompIf = F2(
+	function (isGood, expecting) {
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s) {
+				var newOffset = A3($elm$parser$Parser$Advanced$isSubChar, isGood, s.offset, s.src);
+				return _Utils_eq(newOffset, -1) ? A2(
+					$elm$parser$Parser$Advanced$Bad,
+					false,
+					A2($elm$parser$Parser$Advanced$fromState, s, expecting)) : (_Utils_eq(newOffset, -2) ? A3(
+					$elm$parser$Parser$Advanced$Good,
+					true,
+					_Utils_Tuple0,
+					{col: 1, context: s.context, indent: s.indent, offset: s.offset + 1, row: s.row + 1, src: s.src}) : A3(
+					$elm$parser$Parser$Advanced$Good,
+					true,
+					_Utils_Tuple0,
+					{col: s.col + 1, context: s.context, indent: s.indent, offset: newOffset, row: s.row, src: s.src}));
+			});
+	});
+var $elm$parser$Parser$chompIf = function (isGood) {
+	return A2($elm$parser$Parser$Advanced$chompIf, isGood, $elm$parser$Parser$UnexpectedChar);
+};
+var $elm$parser$Parser$Advanced$chompWhileHelp = F5(
+	function (isGood, offset, row, col, s0) {
+		chompWhileHelp:
+		while (true) {
+			var newOffset = A3($elm$parser$Parser$Advanced$isSubChar, isGood, offset, s0.src);
+			if (_Utils_eq(newOffset, -1)) {
+				return A3(
+					$elm$parser$Parser$Advanced$Good,
+					_Utils_cmp(s0.offset, offset) < 0,
+					_Utils_Tuple0,
+					{col: col, context: s0.context, indent: s0.indent, offset: offset, row: row, src: s0.src});
+			} else {
+				if (_Utils_eq(newOffset, -2)) {
+					var $temp$isGood = isGood,
+						$temp$offset = offset + 1,
+						$temp$row = row + 1,
+						$temp$col = 1,
+						$temp$s0 = s0;
+					isGood = $temp$isGood;
+					offset = $temp$offset;
+					row = $temp$row;
+					col = $temp$col;
+					s0 = $temp$s0;
+					continue chompWhileHelp;
+				} else {
+					var $temp$isGood = isGood,
+						$temp$offset = newOffset,
+						$temp$row = row,
+						$temp$col = col + 1,
+						$temp$s0 = s0;
+					isGood = $temp$isGood;
+					offset = $temp$offset;
+					row = $temp$row;
+					col = $temp$col;
+					s0 = $temp$s0;
+					continue chompWhileHelp;
+				}
+			}
+		}
+	});
+var $elm$parser$Parser$Advanced$chompWhile = function (isGood) {
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			return A5($elm$parser$Parser$Advanced$chompWhileHelp, isGood, s.offset, s.row, s.col, s);
+		});
+};
+var $elm$parser$Parser$chompWhile = $elm$parser$Parser$Advanced$chompWhile;
+var $elm$core$Basics$always = F2(
+	function (a, _v0) {
+		return a;
+	});
+var $elm$parser$Parser$Advanced$map2 = F3(
+	function (func, _v0, _v1) {
+		var parseA = _v0.a;
+		var parseB = _v1.a;
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s0) {
+				var _v2 = parseA(s0);
+				if (_v2.$ === 'Bad') {
+					var p = _v2.a;
+					var x = _v2.b;
+					return A2($elm$parser$Parser$Advanced$Bad, p, x);
+				} else {
+					var p1 = _v2.a;
+					var a = _v2.b;
+					var s1 = _v2.c;
+					var _v3 = parseB(s1);
+					if (_v3.$ === 'Bad') {
+						var p2 = _v3.a;
+						var x = _v3.b;
+						return A2($elm$parser$Parser$Advanced$Bad, p1 || p2, x);
+					} else {
+						var p2 = _v3.a;
+						var b = _v3.b;
+						var s2 = _v3.c;
+						return A3(
+							$elm$parser$Parser$Advanced$Good,
+							p1 || p2,
+							A2(func, a, b),
+							s2);
+					}
+				}
+			});
+	});
+var $elm$parser$Parser$Advanced$ignorer = F2(
+	function (keepParser, ignoreParser) {
+		return A3($elm$parser$Parser$Advanced$map2, $elm$core$Basics$always, keepParser, ignoreParser);
+	});
+var $elm$parser$Parser$ignorer = $elm$parser$Parser$Advanced$ignorer;
+var $elm$parser$Parser$Advanced$succeed = function (a) {
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			return A3($elm$parser$Parser$Advanced$Good, false, a, s);
+		});
+};
+var $elm$parser$Parser$succeed = $elm$parser$Parser$Advanced$succeed;
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile = function (isNotRelevant) {
+	return A2(
+		$elm$parser$Parser$ignorer,
+		A2(
+			$elm$parser$Parser$ignorer,
+			$elm$parser$Parser$succeed(_Utils_Tuple0),
+			$elm$parser$Parser$chompIf(isNotRelevant)),
+		$elm$parser$Parser$chompWhile(isNotRelevant));
+};
+var $elm$parser$Parser$Advanced$mapChompedString = F2(
+	function (func, _v0) {
+		var parse = _v0.a;
+		return $elm$parser$Parser$Advanced$Parser(
+			function (s0) {
+				var _v1 = parse(s0);
+				if (_v1.$ === 'Bad') {
+					var p = _v1.a;
+					var x = _v1.b;
+					return A2($elm$parser$Parser$Advanced$Bad, p, x);
+				} else {
+					var p = _v1.a;
+					var a = _v1.b;
+					var s1 = _v1.c;
+					return A3(
+						$elm$parser$Parser$Advanced$Good,
+						p,
+						A2(
+							func,
+							A3($elm$core$String$slice, s0.offset, s1.offset, s0.src),
+							a),
+						s1);
+				}
+			});
+	});
+var $elm$parser$Parser$Advanced$getChompedString = function (parser) {
+	return A2($elm$parser$Parser$Advanced$mapChompedString, $elm$core$Basics$always, parser);
+};
+var $elm$parser$Parser$getChompedString = $elm$parser$Parser$Advanced$getChompedString;
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal = {$: 'Normal'};
+var $elm$core$Set$Set_elm_builtin = function (a) {
+	return {$: 'Set_elm_builtin', a: a};
+};
+var $elm$core$Set$empty = $elm$core$Set$Set_elm_builtin($elm$core$Dict$empty);
+var $elm$core$Set$insert = F2(
+	function (key, _v0) {
+		var dict = _v0.a;
+		return $elm$core$Set$Set_elm_builtin(
+			A3($elm$core$Dict$insert, key, _Utils_Tuple0, dict));
+	});
+var $elm$core$Set$fromList = function (list) {
+	return A3($elm$core$List$foldl, $elm$core$Set$insert, $elm$core$Set$empty, list);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$groupSet = $elm$core$Set$fromList(
+	_List_fromArray(
+		[
+			_Utils_chr('{'),
+			_Utils_chr('}'),
+			_Utils_chr('('),
+			_Utils_chr(')'),
+			_Utils_chr('['),
+			_Utils_chr(']'),
+			_Utils_chr(','),
+			_Utils_chr(';')
+		]));
+var $elm$core$Dict$get = F2(
+	function (targetKey, dict) {
+		get:
+		while (true) {
+			if (dict.$ === 'RBEmpty_elm_builtin') {
+				return $elm$core$Maybe$Nothing;
+			} else {
+				var key = dict.b;
+				var value = dict.c;
+				var left = dict.d;
+				var right = dict.e;
+				var _v1 = A2($elm$core$Basics$compare, targetKey, key);
+				switch (_v1.$) {
+					case 'LT':
+						var $temp$targetKey = targetKey,
+							$temp$dict = left;
+						targetKey = $temp$targetKey;
+						dict = $temp$dict;
+						continue get;
+					case 'EQ':
+						return $elm$core$Maybe$Just(value);
+					default:
+						var $temp$targetKey = targetKey,
+							$temp$dict = right;
+						targetKey = $temp$targetKey;
+						dict = $temp$dict;
+						continue get;
+				}
+			}
+		}
+	});
+var $elm$core$Dict$member = F2(
+	function (key, dict) {
+		var _v0 = A2($elm$core$Dict$get, key, dict);
+		if (_v0.$ === 'Just') {
+			return true;
+		} else {
+			return false;
+		}
+	});
+var $elm$core$Set$member = F2(
+	function (key, _v0) {
+		var dict = _v0.a;
+		return A2($elm$core$Dict$member, key, dict);
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isGroupChar = function (c) {
+	return A2($elm$core$Set$member, c, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$groupSet);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$groupChar = A2(
+	$elm$parser$Parser$map,
+	function (b) {
+		return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal, b);
+	},
+	$elm$parser$Parser$getChompedString(
+		$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isGroupChar)));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isCommentChar = function (c) {
+	return _Utils_eq(
+		c,
+		_Utils_chr('#'));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$operatorSet = $elm$core$Set$fromList(
+	_List_fromArray(
+		[
+			_Utils_chr('+'),
+			_Utils_chr('-'),
+			_Utils_chr('*'),
+			_Utils_chr('/'),
+			_Utils_chr('='),
+			_Utils_chr('!'),
+			_Utils_chr('<'),
+			_Utils_chr('>'),
+			_Utils_chr('&'),
+			_Utils_chr('|'),
+			_Utils_chr('?'),
+			_Utils_chr('^'),
+			_Utils_chr(':'),
+			_Utils_chr('~'),
+			_Utils_chr('%'),
+			_Utils_chr('.')
+		]));
+var $elm$core$Set$union = F2(
+	function (_v0, _v1) {
+		var dict1 = _v0.a;
+		var dict2 = _v1.a;
+		return $elm$core$Set$Set_elm_builtin(
+			A2($elm$core$Dict$union, dict1, dict2));
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$punctuationSet = A2($elm$core$Set$union, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$operatorSet, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$groupSet);
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isPunctuation = function (c) {
+	return A2($elm$core$Set$member, c, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$punctuationSet);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isStringLiteralChar = function (c) {
+	return _Utils_eq(
+		c,
+		_Utils_chr('\"')) || _Utils_eq(
+		c,
+		_Utils_chr('\''));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isLineBreak = function (c) {
+	return _Utils_eq(
+		c,
+		_Utils_chr('\n'));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isSpace = function (c) {
+	return _Utils_eq(
+		c,
+		_Utils_chr(' ')) || _Utils_eq(
+		c,
+		_Utils_chr('\t'));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isWhitespace = function (c) {
+	return $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isSpace(c) || $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isLineBreak(c);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isIdentifierNameChar = function (c) {
+	return !($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isPunctuation(c) || ($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isStringLiteralChar(c) || ($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isCommentChar(c) || $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isWhitespace(c))));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C = function (a) {
+	return {$: 'C', a: a};
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$DeclarationKeyword = {$: 'DeclarationKeyword'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$FunctionEval = {$: 'FunctionEval'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Keyword = {$: 'Keyword'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$LiteralKeyword = {$: 'LiteralKeyword'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Function = {$: 'Function'};
+var $elm$parser$Parser$Advanced$Append = F2(
+	function (a, b) {
+		return {$: 'Append', a: a, b: b};
+	});
+var $elm$parser$Parser$Advanced$oneOfHelp = F3(
+	function (s0, bag, parsers) {
+		oneOfHelp:
+		while (true) {
+			if (!parsers.b) {
+				return A2($elm$parser$Parser$Advanced$Bad, false, bag);
+			} else {
+				var parse = parsers.a.a;
+				var remainingParsers = parsers.b;
+				var _v1 = parse(s0);
+				if (_v1.$ === 'Good') {
+					var step = _v1;
+					return step;
+				} else {
+					var step = _v1;
+					var p = step.a;
+					var x = step.b;
+					if (p) {
+						return step;
+					} else {
+						var $temp$s0 = s0,
+							$temp$bag = A2($elm$parser$Parser$Advanced$Append, bag, x),
+							$temp$parsers = remainingParsers;
+						s0 = $temp$s0;
+						bag = $temp$bag;
+						parsers = $temp$parsers;
+						continue oneOfHelp;
+					}
+				}
+			}
+		}
+	});
+var $elm$parser$Parser$Advanced$oneOf = function (parsers) {
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			return A3($elm$parser$Parser$Advanced$oneOfHelp, s, $elm$parser$Parser$Advanced$Empty, parsers);
+		});
+};
+var $elm$parser$Parser$oneOf = $elm$parser$Parser$Advanced$oneOf;
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Comment = {$: 'Comment'};
+var $elm$parser$Parser$ExpectingSymbol = function (a) {
+	return {$: 'ExpectingSymbol', a: a};
+};
+var $elm$parser$Parser$Advanced$Token = F2(
+	function (a, b) {
+		return {$: 'Token', a: a, b: b};
+	});
+var $elm$parser$Parser$Advanced$isSubString = _Parser_isSubString;
+var $elm$parser$Parser$Advanced$token = function (_v0) {
+	var str = _v0.a;
+	var expecting = _v0.b;
+	var progress = !$elm$core$String$isEmpty(str);
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			var _v1 = A5($elm$parser$Parser$Advanced$isSubString, str, s.offset, s.row, s.col, s.src);
+			var newOffset = _v1.a;
+			var newRow = _v1.b;
+			var newCol = _v1.c;
+			return _Utils_eq(newOffset, -1) ? A2(
+				$elm$parser$Parser$Advanced$Bad,
+				false,
+				A2($elm$parser$Parser$Advanced$fromState, s, expecting)) : A3(
+				$elm$parser$Parser$Advanced$Good,
+				progress,
+				_Utils_Tuple0,
+				{col: newCol, context: s.context, indent: s.indent, offset: newOffset, row: newRow, src: s.src});
+		});
+};
+var $elm$parser$Parser$Advanced$symbol = $elm$parser$Parser$Advanced$token;
+var $elm$parser$Parser$symbol = function (str) {
+	return $elm$parser$Parser$Advanced$symbol(
+		A2(
+			$elm$parser$Parser$Advanced$Token,
+			str,
+			$elm$parser$Parser$ExpectingSymbol(str)));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$thenChompWhile = F2(
+	function (isNotRelevant, previousParser) {
+		return A2(
+			$elm$parser$Parser$ignorer,
+			previousParser,
+			$elm$parser$Parser$chompWhile(isNotRelevant));
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$inlineComment = A2(
+	$elm$parser$Parser$map,
+	function (b) {
+		return _List_fromArray(
+			[
+				_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Comment, b)
+			]);
+	},
+	$elm$parser$Parser$getChompedString(
+		A2(
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$thenChompWhile,
+			A2($elm$core$Basics$composeL, $elm$core$Basics$not, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isLineBreak),
+			$elm$parser$Parser$symbol('#'))));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$addThen = F3(
+	function (f, list, plist) {
+		return A2(
+			$elm$parser$Parser$andThen,
+			function (n) {
+				return f(
+					_Utils_ap(n, list));
+			},
+			plist);
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$consThen = F3(
+	function (f, list, pn) {
+		return A2(
+			$elm$parser$Parser$andThen,
+			function (n) {
+				return f(
+					A2($elm$core$List$cons, n, list));
+			},
+			pn);
+	});
+var $elm$parser$Parser$ExpectingEnd = {$: 'ExpectingEnd'};
+var $elm$parser$Parser$Advanced$end = function (x) {
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			return _Utils_eq(
+				$elm$core$String$length(s.src),
+				s.offset) ? A3($elm$parser$Parser$Advanced$Good, false, _Utils_Tuple0, s) : A2(
+				$elm$parser$Parser$Advanced$Bad,
+				false,
+				A2($elm$parser$Parser$Advanced$fromState, s, x));
+		});
+};
+var $elm$parser$Parser$end = $elm$parser$Parser$Advanced$end($elm$parser$Parser$ExpectingEnd);
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedUnnestable = F2(
+	function (options, revAList) {
+		var defaultMap = options.defaultMap;
+		var isNotRelevant = options.isNotRelevant;
+		var end = options.end;
+		var innerParsers = options.innerParsers;
+		return $elm$parser$Parser$oneOf(
+			_List_fromArray(
+				[
+					A2(
+					$elm$parser$Parser$map,
+					$elm$core$Basics$always(
+						A2(
+							$elm$core$List$cons,
+							defaultMap(end),
+							revAList)),
+					$elm$parser$Parser$symbol(end)),
+					A2(
+					$elm$parser$Parser$map,
+					$elm$core$Basics$always(revAList),
+					$elm$parser$Parser$end),
+					A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$addThen,
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedUnnestable(options),
+					revAList,
+					$elm$parser$Parser$oneOf(innerParsers)),
+					A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$consThen,
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedUnnestable(options),
+					revAList,
+					A2(
+						$elm$parser$Parser$map,
+						defaultMap,
+						$elm$parser$Parser$getChompedString(
+							A2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$thenChompWhile,
+								isNotRelevant,
+								$elm$parser$Parser$chompIf(
+									$elm$core$Basics$always(true))))))
+				]));
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedNestable = F3(
+	function (nestLevel, options, revAList) {
+		var defaultMap = options.defaultMap;
+		var isNotRelevant = options.isNotRelevant;
+		var start = options.start;
+		var end = options.end;
+		var innerParsers = options.innerParsers;
+		return $elm$parser$Parser$oneOf(
+			_List_fromArray(
+				[
+					A2(
+					$elm$parser$Parser$andThen,
+					function (n) {
+						return (nestLevel === 1) ? $elm$parser$Parser$succeed(n) : A3($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedNestable, nestLevel - 1, options, n);
+					},
+					A2(
+						$elm$parser$Parser$map,
+						$elm$core$Basics$always(
+							A2(
+								$elm$core$List$cons,
+								defaultMap(end),
+								revAList)),
+						$elm$parser$Parser$symbol(end))),
+					A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$consThen,
+					A2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedNestable, nestLevel + 1, options),
+					revAList,
+					A2(
+						$elm$parser$Parser$map,
+						defaultMap,
+						$elm$parser$Parser$getChompedString(
+							A2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$thenChompWhile,
+								isNotRelevant,
+								$elm$parser$Parser$symbol(start))))),
+					A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$addThen,
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedUnnestable(options),
+					revAList,
+					$elm$parser$Parser$oneOf(innerParsers)),
+					A2(
+					$elm$parser$Parser$map,
+					$elm$core$Basics$always(revAList),
+					$elm$parser$Parser$end),
+					A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$consThen,
+					A2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedNestable, nestLevel, options),
+					revAList,
+					A2(
+						$elm$parser$Parser$map,
+						defaultMap,
+						$elm$parser$Parser$getChompedString(
+							A2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$thenChompWhile,
+								isNotRelevant,
+								$elm$parser$Parser$chompIf(
+									$elm$core$Basics$always(true))))))
+				]));
+	});
+var $elm$parser$Parser$Problem = function (a) {
+	return {$: 'Problem', a: a};
+};
+var $elm$parser$Parser$Advanced$problem = function (x) {
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s) {
+			return A2(
+				$elm$parser$Parser$Advanced$Bad,
+				false,
+				A2($elm$parser$Parser$Advanced$fromState, s, x));
+		});
+};
+var $elm$parser$Parser$problem = function (msg) {
+	return $elm$parser$Parser$Advanced$problem(
+		$elm$parser$Parser$Problem(msg));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedHelp = F2(
+	function (options, revAList) {
+		var start = options.start;
+		var end = options.end;
+		var isNotRelevant = options.isNotRelevant;
+		var _v0 = _Utils_Tuple2(
+			$elm$core$String$uncons(options.start),
+			$elm$core$String$uncons(options.end));
+		if (_v0.a.$ === 'Nothing') {
+			var _v1 = _v0.a;
+			return $elm$parser$Parser$problem('Trying to parse a delimited helper, but the start token cannot be an empty string!');
+		} else {
+			if (_v0.b.$ === 'Nothing') {
+				var _v2 = _v0.b;
+				return $elm$parser$Parser$problem('Trying to parse a delimited helper, but the end token cannot be an empty string!');
+			} else {
+				var _v3 = _v0.a.a;
+				var startChar = _v3.a;
+				var _v4 = _v0.b.a;
+				var endChar = _v4.a;
+				return options.isNestable ? A3(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedNestable,
+					1,
+					_Utils_update(
+						options,
+						{
+							isNotRelevant: function (c) {
+								return isNotRelevant(c) && ((!_Utils_eq(c, startChar)) && (!_Utils_eq(c, endChar)));
+							}
+						}),
+					revAList) : A2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedUnnestable,
+					_Utils_update(
+						options,
+						{
+							isNotRelevant: function (c) {
+								return isNotRelevant(c) && (!_Utils_eq(c, endChar));
+							}
+						}),
+					revAList);
+			}
+		}
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimited = function (options) {
+	var start = options.start;
+	var isNotRelevant = options.isNotRelevant;
+	var defaultMap = options.defaultMap;
+	return A2(
+		$elm$parser$Parser$andThen,
+		function (n) {
+			return A2(
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimitedHelp,
+				options,
+				_List_fromArray(
+					[n]));
+		},
+		A2(
+			$elm$parser$Parser$map,
+			$elm$core$Basics$always(
+				defaultMap(start)),
+			$elm$parser$Parser$symbol(start)));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$lineBreak = A2(
+	$elm$parser$Parser$map,
+	function (_v0) {
+		return _List_fromArray(
+			[
+				_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$LineBreak, '\n')
+			]);
+	},
+	$elm$parser$Parser$symbol('\n'));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$multilineComment = $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimited(
+	{
+		defaultMap: function (b) {
+			return _Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Comment, b);
+		},
+		end: '\'\'\'',
+		innerParsers: _List_fromArray(
+			[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$lineBreak]),
+		isNestable: false,
+		isNotRelevant: function (c) {
+			return !$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isLineBreak(c);
+		},
+		start: '\'\'\''
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$comment = $elm$parser$Parser$oneOf(
+	_List_fromArray(
+		[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$inlineComment, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$multilineComment]));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				A2(
+				$elm$parser$Parser$map,
+				function (s) {
+					return $elm$parser$Parser$Loop(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal, s),
+							revTokens));
+				},
+				$elm$parser$Parser$getChompedString(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isSpace))),
+				A2(
+				$elm$parser$Parser$map,
+				function (ns) {
+					return $elm$parser$Parser$Loop(
+						_Utils_ap(ns, revTokens));
+				},
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$lineBreak),
+				A2(
+				$elm$parser$Parser$map,
+				function (ns) {
+					return $elm$parser$Parser$Loop(
+						_Utils_ap(ns, revTokens));
+				},
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$comment)
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$classDeclarationLoop = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep(revTokens),
+				A2(
+				$elm$parser$Parser$map,
+				function (b) {
+					return $elm$parser$Parser$Loop(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Function),
+								b),
+							revTokens));
+				},
+				$elm$parser$Parser$getChompedString(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isIdentifierNameChar))),
+				$elm$parser$Parser$succeed(
+				$elm$parser$Parser$Done(revTokens))
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Param = {$: 'Param'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$argLoop = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep(revTokens),
+				A2(
+				$elm$parser$Parser$map,
+				function (b) {
+					return $elm$parser$Parser$Loop(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Param),
+								b),
+							revTokens));
+				},
+				$elm$parser$Parser$getChompedString(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile(
+						function (c) {
+							return !($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isCommentChar(c) || ($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isWhitespace(c) || (_Utils_eq(
+								c,
+								_Utils_chr(',')) || _Utils_eq(
+								c,
+								_Utils_chr(')')))));
+						}))),
+				A2(
+				$elm$parser$Parser$map,
+				function (b) {
+					return $elm$parser$Parser$Loop(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal, b),
+							revTokens));
+				},
+				$elm$parser$Parser$getChompedString(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile(
+						function (c) {
+							return _Utils_eq(
+								c,
+								_Utils_chr('/')) || _Utils_eq(
+								c,
+								_Utils_chr(','));
+						}))),
+				$elm$parser$Parser$succeed(
+				$elm$parser$Parser$Done(revTokens))
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$functionDeclarationLoop = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep(revTokens),
+				A2(
+				$elm$parser$Parser$map,
+				function (b) {
+					return $elm$parser$Parser$Loop(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2(
+								$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Function),
+								b),
+							revTokens));
+				},
+				$elm$parser$Parser$getChompedString(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isIdentifierNameChar))),
+				A2(
+				$elm$parser$Parser$map,
+				$elm$parser$Parser$Loop,
+				A2(
+					$elm$parser$Parser$andThen,
+					function (_v0) {
+						return A2(
+							$elm$parser$Parser$loop,
+							A2(
+								$elm$core$List$cons,
+								_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal, '('),
+								revTokens),
+							$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$argLoop);
+					},
+					$elm$parser$Parser$symbol('('))),
+				$elm$parser$Parser$succeed(
+				$elm$parser$Parser$Done(revTokens))
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$functionEvalLoop = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep(revTokens),
+				A2(
+				$elm$parser$Parser$map,
+				function (_v0) {
+					return $elm$parser$Parser$Done(
+						A2(
+							$elm$core$List$cons,
+							_Utils_Tuple2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$Normal, '('),
+							revTokens));
+				},
+				$elm$parser$Parser$symbol('(')),
+				$elm$parser$Parser$succeed(
+				$elm$parser$Parser$Done(revTokens))
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$keywordSet = $elm$core$Set$fromList(
+	_List_fromArray(
+		['finally', 'is', 'return', 'continue', 'for', 'lambda', 'try', 'from', 'nonlocal', 'while', 'and', 'del', 'global', 'not', 'with', 'as', 'elif', 'if', 'or', 'yield', 'assert', 'else', 'import', 'pass', 'break', 'except', 'in', 'raise']));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isKeyword = function (str) {
+	return A2($elm$core$Set$member, str, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$keywordSet);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$literalKeywordSet = $elm$core$Set$fromList(
+	_List_fromArray(
+		['True', 'False', 'None']));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isLiteralKeyword = function (str) {
+	return A2($elm$core$Set$member, str, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$literalKeywordSet);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$keywordParser = F2(
+	function (revTokens, n) {
+		return (n === 'def') ? A2(
+			$elm$parser$Parser$loop,
+			A2(
+				$elm$core$List$cons,
+				_Utils_Tuple2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$DeclarationKeyword),
+					n),
+				revTokens),
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$functionDeclarationLoop) : ((n === 'class') ? A2(
+			$elm$parser$Parser$loop,
+			A2(
+				$elm$core$List$cons,
+				_Utils_Tuple2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$DeclarationKeyword),
+					n),
+				revTokens),
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$classDeclarationLoop) : ($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isKeyword(n) ? $elm$parser$Parser$succeed(
+			A2(
+				$elm$core$List$cons,
+				_Utils_Tuple2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Keyword),
+					n),
+				revTokens)) : ($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isLiteralKeyword(n) ? $elm$parser$Parser$succeed(
+			A2(
+				$elm$core$List$cons,
+				_Utils_Tuple2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$LiteralKeyword),
+					n),
+				revTokens)) : A2(
+			$elm$parser$Parser$loop,
+			A2(
+				$elm$core$List$cons,
+				_Utils_Tuple2(
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$FunctionEval),
+					n),
+				revTokens),
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$functionEvalLoop))));
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Number = {$: 'Number'};
+var $elm$parser$Parser$Advanced$backtrackable = function (_v0) {
+	var parse = _v0.a;
+	return $elm$parser$Parser$Advanced$Parser(
+		function (s0) {
+			var _v1 = parse(s0);
+			if (_v1.$ === 'Bad') {
+				var x = _v1.b;
+				return A2($elm$parser$Parser$Advanced$Bad, false, x);
+			} else {
+				var a = _v1.b;
+				var s1 = _v1.c;
+				return A3($elm$parser$Parser$Advanced$Good, false, a, s1);
+			}
+		});
+};
+var $elm$parser$Parser$backtrackable = $elm$parser$Parser$Advanced$backtrackable;
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isNumber = function (c) {
+	return $elm$core$Char$isDigit(c) || _Utils_eq(
+		c,
+		_Utils_chr('.'));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$positiveNumber = A2(
+	$elm$parser$Parser$ignorer,
+	A2(
+		$elm$parser$Parser$ignorer,
+		$elm$parser$Parser$succeed(_Utils_Tuple0),
+		$elm$parser$Parser$chompIf($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isNumber)),
+	$elm$parser$Parser$chompWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isNumber));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$negativeNumber = A2(
+	$elm$parser$Parser$ignorer,
+	A2(
+		$elm$parser$Parser$ignorer,
+		$elm$parser$Parser$succeed(_Utils_Tuple0),
+		$elm$parser$Parser$backtrackable(
+			$elm$parser$Parser$symbol('-'))),
+	$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$positiveNumber);
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$number = $elm$parser$Parser$oneOf(
+	_List_fromArray(
+		[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$positiveNumber, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$negativeNumber]));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$number = A2(
+	$elm$parser$Parser$map,
+	function (b) {
+		return _Utils_Tuple2(
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Number),
+			b);
+	},
+	$elm$parser$Parser$getChompedString($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$number));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isOperatorChar = function (c) {
+	return A2($elm$core$Set$member, c, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$operatorSet);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$operatorChar = A2(
+	$elm$parser$Parser$map,
+	function (b) {
+		return _Utils_Tuple2(
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$Keyword),
+			b);
+	},
+	$elm$parser$Parser$getChompedString(
+		$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isOperatorChar)));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$String = {$: 'String'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isEscapable = function (c) {
+	return _Utils_eq(
+		c,
+		_Utils_chr('\\'));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$quoteDelimiter = {
+	defaultMap: function (b) {
+		return _Utils_Tuple2(
+			$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Type$C($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$String),
+			b);
+	},
+	end: '\'',
+	innerParsers: _List_fromArray(
+		[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$lineBreak]),
+	isNestable: false,
+	isNotRelevant: function (c) {
+		return !($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isLineBreak(c) || $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$isEscapable(c));
+	},
+	start: '\''
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$doubleQuote = $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimited(
+	_Utils_update(
+		$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$quoteDelimiter,
+		{end: '\"', start: '\"'}));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$quote = $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$delimited($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$quoteDelimiter);
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$stringLiteral = $elm$parser$Parser$oneOf(
+	_List_fromArray(
+		[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$quote, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$doubleQuote]));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$mainLoop = function (revTokens) {
+	return $elm$parser$Parser$oneOf(
+		_List_fromArray(
+			[
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$whitespaceOrCommentStep(revTokens),
+				A2(
+				$elm$parser$Parser$map,
+				function (s) {
+					return $elm$parser$Parser$Loop(
+						_Utils_ap(s, revTokens));
+				},
+				$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$stringLiteral),
+				A2(
+				$elm$parser$Parser$map,
+				function (s) {
+					return $elm$parser$Parser$Loop(
+						A2($elm$core$List$cons, s, revTokens));
+				},
+				$elm$parser$Parser$oneOf(
+					_List_fromArray(
+						[$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$operatorChar, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$groupChar, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$number]))),
+				A2(
+				$elm$parser$Parser$map,
+				$elm$parser$Parser$Loop,
+				A2(
+					$elm$parser$Parser$andThen,
+					$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$keywordParser(revTokens),
+					$elm$parser$Parser$getChompedString(
+						$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Helpers$chompIfThenWhile($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$isIdentifierNameChar)))),
+				$elm$parser$Parser$succeed(
+				$elm$parser$Parser$Done(revTokens))
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$toRevTokens = A2($elm$parser$Parser$loop, _List_Nil, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$mainLoop);
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$toLines = A2(
+	$elm$core$Basics$composeR,
+	$elm$parser$Parser$run($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$toRevTokens),
+	$elm$core$Result$map(
+		$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Helpers$toLines($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$syntaxToStyle)));
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$python = A2(
+	$elm$core$Basics$composeR,
+	$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Language$Python$toLines,
+	$elm$core$Result$map($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$HCode));
+var $elm$virtual_dom$VirtualDom$text = _VirtualDom_text;
+var $elm$html$Html$text = $elm$virtual_dom$VirtualDom$text;
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Add = {$: 'Add'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Del = {$: 'Del'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Normal = {$: 'Normal'};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$requiredStyleToString = function (required) {
+	return 'elmsh' + function () {
+		switch (required.$) {
+			case 'Default':
+				return '0';
+			case 'Comment':
+				return '-comm';
+			case 'Style1':
+				return '1';
+			case 'Style2':
+				return '2';
+			case 'Style3':
+				return '3';
+			case 'Style4':
+				return '4';
+			case 'Style5':
+				return '5';
+			case 'Style6':
+				return '6';
+			default:
+				return '7';
+		}
+	}();
+};
+var $elm$html$Html$span = _VirtualDom_node('span');
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$fragmentView = function (_v0) {
+	var text = _v0.text;
+	var requiredStyle = _v0.requiredStyle;
+	var additionalClass = _v0.additionalClass;
+	return (_Utils_eq(requiredStyle, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default) && $elm$core$String$isEmpty(additionalClass)) ? $elm$html$Html$text(text) : A2(
+		$elm$html$Html$span,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$classList(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$requiredStyleToString(requiredStyle),
+						!_Utils_eq(requiredStyle, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Style$Default)),
+						_Utils_Tuple2('elmsh-' + additionalClass, additionalClass !== '')
+					]))
+			]),
+		_List_fromArray(
+			[
+				$elm$html$Html$text(text)
+			]));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$lineView = F3(
+	function (start, index, _v0) {
+		var fragments = _v0.fragments;
+		var highlight = _v0.highlight;
 		return A2(
 			$elm$html$Html$div,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('menu-bar'),
-				attrs),
 			_List_fromArray(
 				[
-					A2(
-					$elm$html$Html$div,
+					$elm$html$Html$Attributes$classList(
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('menu-bar-left')
-						]),
-					left),
+							_Utils_Tuple2('elmsh-line', true),
+							_Utils_Tuple2(
+							'elmsh-hl',
+							_Utils_eq(
+								highlight,
+								$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Normal))),
+							_Utils_Tuple2(
+							'elmsh-add',
+							_Utils_eq(
+								highlight,
+								$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Add))),
+							_Utils_Tuple2(
+							'elmsh-del',
+							_Utils_eq(
+								highlight,
+								$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Del)))
+						])),
 					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('menu-bar-middle')
-						]),
-					middle),
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('menu-bar-right')
-						]),
-					right)
-				]));
+					$elm$html$Html$Attributes$attribute,
+					'data-elmsh-lc',
+					$elm$core$String$fromInt(start + index))
+				]),
+			A2($elm$core$List$map, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$fragmentView, fragments));
 	});
-var $elm$html$Html$ol = _VirtualDom_node('ol');
-var $elm$html$Html$p = _VirtualDom_node('p');
-var $elm$html$Html$header = _VirtualDom_node('header');
+var $elm$html$Html$pre = _VirtualDom_node('pre');
+var $elm$core$List$singleton = function (value) {
+	return _List_fromArray(
+		[value]);
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$toInlineHtml = function (lines) {
+	return A2(
+		$elm$html$Html$code,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('elmsh')
+			]),
+		$elm$core$List$concat(
+			A2(
+				$elm$core$List$map,
+				function (_v0) {
+					var highlight = _v0.highlight;
+					var fragments = _v0.fragments;
+					return _Utils_eq(highlight, $elm$core$Maybe$Nothing) ? A2($elm$core$List$map, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$fragmentView, fragments) : _List_fromArray(
+						[
+							A2(
+							$elm$html$Html$span,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$classList(
+									_List_fromArray(
+										[
+											_Utils_Tuple2(
+											'elmsh-hl',
+											_Utils_eq(
+												highlight,
+												$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Normal))),
+											_Utils_Tuple2(
+											'elmsh-add',
+											_Utils_eq(
+												highlight,
+												$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Add))),
+											_Utils_Tuple2(
+											'elmsh-del',
+											_Utils_eq(
+												highlight,
+												$elm$core$Maybe$Just($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$Line$Del)))
+										]))
+								]),
+							A2($elm$core$List$map, $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$fragmentView, fragments))
+						]);
+				},
+				lines)));
+};
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$toBlockHtml = F2(
+	function (maybeStart, lines) {
+		if (maybeStart.$ === 'Nothing') {
+			return A2(
+				$elm$html$Html$pre,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('elmsh')
+					]),
+				_List_fromArray(
+					[
+						$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$toInlineHtml(lines)
+					]));
+		} else {
+			var start = maybeStart.a;
+			return A2(
+				$elm$html$Html$pre,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('elmsh')
+					]),
+				$elm$core$List$singleton(
+					A2(
+						$elm$html$Html$code,
+						_List_Nil,
+						A2(
+							$elm$core$List$indexedMap,
+							$pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$lineView(start),
+							lines))));
+		}
+	});
+var $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$toBlockHtml = F2(
+	function (maybeStart, _v0) {
+		var lines = _v0.a;
+		return A2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$View$toBlockHtml, maybeStart, lines);
+	});
+var $author$project$View$pythonCode = function (codeString) {
+	var _v0 = $pablohirafuji$elm_syntax_highlight$SyntaxHighlight$python(codeString);
+	if (_v0.$ === 'Ok') {
+		var hCode = _v0.a;
+		return A2($pablohirafuji$elm_syntax_highlight$SyntaxHighlight$toBlockHtml, $elm$core$Maybe$Nothing, hCode);
+	} else {
+		return A2(
+			$elm$html$Html$code,
+			_List_Nil,
+			_List_fromArray(
+				[
+					$elm$html$Html$text(codeString)
+				]));
+	}
+};
 var $elm$html$Html$section = _VirtualDom_node('section');
-var $author$project$View$pane = F3(
-	function (attrs, headerContent, bodyContent) {
-		return A2(
-			$elm$html$Html$section,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('pane'),
-				attrs),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$header,
+var $elm$html$Html$summary = _VirtualDom_node('summary');
+var $author$project$View$cell = F2(
+	function (ctx, c) {
+		if (c.$ === 'Code') {
+			var cc = c.a;
+			return A2(
+				$elm$html$Html$section,
+				_Utils_ap(
+					((!ctx.index) && ctx.done) ? _List_fromArray(
+						[
+							$elm$html$Html$Attributes$id('active-choice-cell')
+						]) : _List_Nil,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('pane-header')
-						]),
-					_List_fromArray(
-						[headerContent])),
-					A2(
-					$elm$html$Html$div,
+							$elm$html$Html$Attributes$class('cell'),
+							$elm$html$Html$Attributes$class('code-cell')
+						])),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$details,
+						cc.openWhenEditing ? _List_fromArray(
+							[
+								A2($elm$html$Html$Attributes$attribute, 'open', '')
+							]) : _List_Nil,
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$summary,
+								_List_Nil,
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$h2,
+										_List_Nil,
+										_List_fromArray(
+											[
+												$elm$html$Html$text(cc.title)
+											]))
+									])),
+								A2($author$project$View$markdown, _List_Nil, cc.description),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('code-container')
+									]),
+								_List_fromArray(
+									[
+										$author$project$View$pythonCode(cc.code)
+									]))
+							]))
+					]));
+		} else {
+			if (_Utils_eq(
+				$elm$core$Maybe$Just(ctx.index),
+				ctx.lastChoiceIndex)) {
+				var _v1 = ctx.diff;
+				if ((_v1.$ === 'Just') && (_v1.a.b.$ === 'Code')) {
+					var _v2 = _v1.a;
+					var specCode = _v2.b.a;
+					return A2(
+						$elm$html$Html$section,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$id('active-choice-cell'),
+								$elm$html$Html$Attributes$class('cell'),
+								$elm$html$Html$Attributes$class('speculating')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$h2,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text(specCode.title)
+									])),
+								A2($author$project$View$markdown, _List_Nil, specCode.description),
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('code-container')
+									]),
+								_List_fromArray(
+									[
+										$author$project$View$pythonCode(specCode.code)
+									]))
+							]));
+				} else {
+					return A2(
+						$elm$html$Html$section,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$id('active-choice-cell'),
+								$elm$html$Html$Attributes$class('cell'),
+								$elm$html$Html$Attributes$class('waiting-for-speculation')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('choice')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Choice')
+									])),
+								$elm$html$Html$text(' Choose code for this slot in the control panel')
+							]));
+				}
+			} else {
+				return A2(
+					$elm$html$Html$section,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('pane-body')
+							$elm$html$Html$Attributes$class('cell'),
+							$elm$html$Html$Attributes$class('dormant')
 						]),
-					bodyContent)
-				]));
+					_List_fromArray(
+						[
+							$elm$html$Html$text('The code that goes here will be filled out using the control panel later')
+						]));
+			}
+		}
 	});
-var $elm$html$Html$h1 = _VirtualDom_node('h1');
-var $author$project$View$paneHeading = F2(
-	function (attrs, content) {
-		return A2(
-			$elm$html$Html$h1,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('pane-heading'),
-				attrs),
-			content);
-	});
-var $author$project$Update$UserClickedUndo = {$: 'UserClickedUndo'};
-var $author$project$Update$UserRequestedDownload = function (a) {
-	return {$: 'UserRequestedDownload', a: a};
-};
-var $elm$html$Html$button = _VirtualDom_node('button');
-var $author$project$View$cellId = function (cellIndex) {
-	return 'cell' + $elm$core$String$fromInt(cellIndex);
-};
 var $elm$core$List$head = function (list) {
 	if (list.b) {
 		var x = list.a;
@@ -6943,6 +9308,906 @@ var $elm$core$List$head = function (list) {
 	} else {
 		return $elm$core$Maybe$Nothing;
 	}
+};
+var $author$project$Util$findFirst = F2(
+	function (f, xs) {
+		return $elm$core$List$head(
+			A2($elm$core$List$filter, f, xs));
+	});
+var $author$project$Util$findFirst2 = F3(
+	function (f, xs, ys) {
+		return A2(
+			$author$project$Util$findFirst,
+			function (_v0) {
+				var x = _v0.a;
+				var y = _v0.b;
+				return A2(f, x, y);
+			},
+			A3(
+				$elm$core$List$map2,
+				F2(
+					function (x, y) {
+						return _Utils_Tuple2(x, y);
+					}),
+				xs,
+				ys));
+	});
+var $elm$html$Html$h1 = _VirtualDom_node('h1');
+var $author$project$Util$justs = function (xs) {
+	return A2($elm$core$List$filterMap, $elm$core$Basics$identity, xs);
+};
+var $author$project$Util$last = function (xs) {
+	return $elm$core$List$head(
+		$elm$core$List$reverse(xs));
+};
+var $elm$html$Html$p = _VirtualDom_node('p');
+var $author$project$View$pane = F2(
+	function (active, body) {
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$classList(
+					_List_fromArray(
+						[
+							_Utils_Tuple2('pane', true),
+							_Utils_Tuple2('pane-inactive', !active)
+						]))
+				]),
+			body);
+	});
+var $elm$html$Html$footer = _VirtualDom_node('footer');
+var $elm$core$String$fromFloat = _String_fromNumber;
+var $elm$html$Html$header = _VirtualDom_node('header');
+var $elm$virtual_dom$VirtualDom$keyedNode = function (tag) {
+	return _VirtualDom_keyedNode(
+		_VirtualDom_noScript(tag));
+};
+var $elm$html$Html$Keyed$node = $elm$virtual_dom$VirtualDom$keyedNode;
+var $elm$virtual_dom$VirtualDom$style = _VirtualDom_style;
+var $elm$html$Html$Attributes$style = $elm$virtual_dom$VirtualDom$style;
+var $author$project$View$panel = F3(
+	function (fraction, attrs, p) {
+		var bgLine = A2(
+			$elm$html$Html$span,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('bg-line')
+				]),
+			_List_Nil);
+		return A3(
+			$elm$html$Html$Keyed$node,
+			'div',
+			A2(
+				$elm$core$List$cons,
+				$elm$html$Html$Attributes$class('panel'),
+				A2(
+					$elm$core$List$cons,
+					A2(
+						$elm$html$Html$Attributes$style,
+						'width',
+						$elm$core$String$fromFloat(100 * fraction) + '%'),
+					attrs)),
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					p.key + '$header',
+					A2(
+						$elm$html$Html$header,
+						_List_Nil,
+						_Utils_ap(
+							_List_fromArray(
+								[bgLine, bgLine, bgLine]),
+							p.header))),
+					_Utils_Tuple2(
+					p.key + '$body',
+					A2($elm$html$Html$section, _List_Nil, p.body)),
+					_Utils_Tuple2(
+					p.key + '$footer',
+					function () {
+						var _v0 = p.footer;
+						if (_v0.$ === 'Just') {
+							var f = _v0.a;
+							return A2($elm$html$Html$footer, _List_Nil, f);
+						} else {
+							return $elm$html$Html$text('');
+						}
+					}())
+				]));
+	});
+var $author$project$View$codePanel = F2(
+	function (model, fraction) {
+		return A3(
+			$author$project$View$panel,
+			fraction,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$id('code-panel')
+				]),
+			{
+				body: function () {
+					var _v0 = model.pbnStatus;
+					if (_v0.$ === 'Nothing') {
+						return _List_fromArray(
+							[
+								A2(
+								$author$project$View$pane,
+								false,
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$p,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('waiting')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('No code yet! Use the control panel on the right.')
+											]))
+									]))
+							]);
+					} else {
+						var status = _v0.a;
+						var lastChoiceIndex = $author$project$Util$last(
+							$author$project$Util$justs(
+								A2(
+									$elm$core$List$indexedMap,
+									F2(
+										function (i, c) {
+											if (c.$ === 'Choice') {
+												return $elm$core$Maybe$Just(i);
+											} else {
+												return $elm$core$Maybe$Nothing;
+											}
+										}),
+									status.cells)));
+						return A2(
+							$elm$core$List$indexedMap,
+							F2(
+								function (i, c) {
+									return A2(
+										$author$project$View$cell,
+										{
+											diff: function () {
+												var _v1 = model.speculativePbnStatus;
+												if (_v1.$ === 'Just') {
+													var specStatus = _v1.a;
+													return A3(
+														$author$project$Util$findFirst2,
+														F2(
+															function (x, y) {
+																var _v2 = _Utils_Tuple2(x, y);
+																if ((_v2.a.$ === 'Choice') && (_v2.b.$ === 'Code')) {
+																	return true;
+																} else {
+																	return false;
+																}
+															}),
+														$elm$core$List$reverse(status.cells),
+														$elm$core$List$reverse(specStatus.cells));
+												} else {
+													return $elm$core$Maybe$Nothing;
+												}
+											}(),
+											done: function () {
+												var _v3 = status.output;
+												if (_v3.$ === 'Just') {
+													return true;
+												} else {
+													return false;
+												}
+											}(),
+											index: i,
+											lastChoiceIndex: lastChoiceIndex
+										},
+										c);
+								}),
+							status.cells);
+					}
+				}(),
+				footer: $elm$core$Maybe$Nothing,
+				header: _List_fromArray(
+					[
+						A2(
+						$elm$html$Html$h1,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Code Panel')
+							])),
+						function () {
+						var _v5 = model.pbnStatus;
+						if (_v5.$ === 'Nothing') {
+							return $elm$html$Html$text('');
+						} else {
+							var status = _v5.a;
+							return $elm$html$Html$text('');
+						}
+					}()
+					]),
+				key: '__code'
+			});
+	});
+var $author$project$Update$UserClickedUndo = {$: 'UserClickedUndo'};
+var $author$project$Update$UserDeselectedFunction = function (a) {
+	return {$: 'UserDeselectedFunction', a: a};
+};
+var $author$project$Update$UserMadePbnChoice = function (a) {
+	return {$: 'UserMadePbnChoice', a: a};
+};
+var $author$project$Update$UserRequestedDownload = function (a) {
+	return {$: 'UserRequestedDownload', a: a};
+};
+var $elm$core$List$drop = F2(
+	function (n, list) {
+		drop:
+		while (true) {
+			if (n <= 0) {
+				return list;
+			} else {
+				if (!list.b) {
+					return list;
+				} else {
+					var x = list.a;
+					var xs = list.b;
+					var $temp$n = n - 1,
+						$temp$list = xs;
+					n = $temp$n;
+					list = $temp$list;
+					continue drop;
+				}
+			}
+		}
+	});
+var $author$project$Util$at = F2(
+	function (i, xs) {
+		return $elm$core$List$head(
+			A2($elm$core$List$drop, i, xs));
+	});
+var $elm$html$Html$button = _VirtualDom_node('button');
+var $elm$html$Html$Attributes$boolProperty = F2(
+	function (key, bool) {
+		return A2(
+			_VirtualDom_property,
+			key,
+			$elm$json$Json$Encode$bool(bool));
+	});
+var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
+var $elm$core$List$maximum = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $elm$core$Maybe$Just(
+			A3($elm$core$List$foldl, $elm$core$Basics$max, x, xs));
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
+var $author$project$View$doneProgressBar = function (labels) {
+	var _v0 = $elm$core$List$maximum(
+		$elm$core$Dict$keys(labels));
+	if (_v0.$ === 'Just') {
+		var high = _v0.a;
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('progress-bar')
+				]),
+			A2(
+				$elm$core$List$map,
+				function (i) {
+					var label = A2(
+						$elm$core$Maybe$withDefault,
+						'',
+						A2($elm$core$Dict$get, i, labels));
+					return A2(
+						$elm$html$Html$span,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('past')
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text(label)
+							]));
+				},
+				A2($elm$core$List$range, 0, high)));
+	} else {
+		return $elm$html$Html$text('');
+	}
+};
+var $author$project$View$DuckDuckGo = {$: 'DuckDuckGo'};
+var $author$project$View$Google = {$: 'Google'};
+var $author$project$Update$UserSelectedFunction = F3(
+	function (a, b, c) {
+		return {$: 'UserSelectedFunction', a: a, b: b, c: c};
+	});
+var $elm$html$Html$a = _VirtualDom_node('a');
+var $elm$html$Html$blockquote = _VirtualDom_node('blockquote');
+var $elm$html$Html$Attributes$checked = $elm$html$Html$Attributes$boolProperty('checked');
+var $elm$html$Html$Attributes$href = function (url) {
+	return A2(
+		$elm$html$Html$Attributes$stringProperty,
+		'href',
+		_VirtualDom_noJavaScriptUri(url));
+};
+var $elm$html$Html$img = _VirtualDom_node('img');
+var $author$project$View$inlineMarkdown = F2(
+	function (attrs, s) {
+		return A2(
+			$author$project$View$markdown,
+			A2(
+				$elm$core$List$cons,
+				$elm$html$Html$Attributes$class('inline'),
+				attrs),
+			s);
+	});
+var $elm$html$Html$input = _VirtualDom_node('input');
+var $elm$html$Html$label = _VirtualDom_node('label');
+var $elm$html$Html$li = _VirtualDom_node('li');
+var $elm$html$Html$Attributes$name = $elm$html$Html$Attributes$stringProperty('name');
+var $elm$virtual_dom$VirtualDom$Normal = function (a) {
+	return {$: 'Normal', a: a};
+};
+var $elm$virtual_dom$VirtualDom$on = _VirtualDom_on;
+var $elm$html$Html$Events$on = F2(
+	function (event, decoder) {
+		return A2(
+			$elm$virtual_dom$VirtualDom$on,
+			event,
+			$elm$virtual_dom$VirtualDom$Normal(decoder));
+	});
+var $elm$html$Html$Events$onClick = function (msg) {
+	return A2(
+		$elm$html$Html$Events$on,
+		'click',
+		$elm$json$Json$Decode$succeed(msg));
+};
+var $elm$core$String$replace = F3(
+	function (before, after, string) {
+		return A2(
+			$elm$core$String$join,
+			after,
+			A2($elm$core$String$split, before, string));
+	});
+var $author$project$View$searchEngineUrl = F2(
+	function (se, query) {
+		var prefix = function () {
+			if (se.$ === 'Google') {
+				return 'https://google.com/search?q=';
+			} else {
+				return 'https://duckduckgo.com/?q=';
+			}
+		}();
+		var encodedQuery = A3($elm$core$String$replace, ' ', '+', query);
+		return _Utils_ap(prefix, encodedQuery);
+	});
+var $elm$html$Html$Attributes$src = function (url) {
+	return A2(
+		$elm$html$Html$Attributes$stringProperty,
+		'src',
+		_VirtualDom_noJavaScriptOrHtmlUri(url));
+};
+var $elm$html$Html$strong = _VirtualDom_node('strong');
+var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
+var $elm$html$Html$ul = _VirtualDom_node('ul');
+var $author$project$View$functionChoice = F2(
+	function (ctx, fc) {
+		var maybePbnChoiceIndex = A2(
+			$elm$core$Maybe$map,
+			function (mc) {
+				return mc.choiceIndex;
+			},
+			A2($author$project$Util$at, fc.selectedMetadataChoice, fc.metadataChoices));
+		return A2($elm$core$String$startsWith, 'F_', fc.functionName) ? $elm$html$Html$text('') : A2(
+			$elm$html$Html$li,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$classList(
+					_List_fromArray(
+						[
+							_Utils_Tuple2('selected', ctx.selected)
+						]))
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$label,
+					_List_Nil,
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$input,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$name('function-choice'),
+									$elm$html$Html$Attributes$type_('radio'),
+									$elm$html$Html$Attributes$checked(ctx.selected),
+									$elm$html$Html$Events$onClick(
+									A3(
+										$author$project$Update$UserSelectedFunction,
+										{cellIndex: ctx.cellIndex},
+										ctx.functionIndex,
+										maybePbnChoiceIndex))
+								]),
+							_List_Nil),
+							A2(
+							$elm$html$Html$strong,
+							_List_Nil,
+							_List_fromArray(
+								[
+									$elm$html$Html$text(fc.functionTitle)
+								])),
+							function () {
+							var _v0 = fc.use;
+							if (_v0.$ === 'Just') {
+								var use = _v0.a;
+								return A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('use')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text(' '),
+											A2($author$project$View$inlineMarkdown, _List_Nil, use)
+										]));
+							} else {
+								return $elm$html$Html$text('');
+							}
+						}()
+						])),
+					A2(
+					$elm$html$Html$ul,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('tool-search-info')
+						]),
+					$elm$core$List$concat(
+						_List_fromArray(
+							[
+								function () {
+								if (fc.search) {
+									var searchEngineQuery = fc.functionTitle + ' bioinformatics';
+									return _List_fromArray(
+										[
+											A2(
+											$elm$html$Html$li,
+											_List_Nil,
+											_List_fromArray(
+												[
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('assets/google.webp')
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$href(
+															A2($author$project$View$searchEngineUrl, $author$project$View$Google, searchEngineQuery))
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('Google')
+														]))
+												])),
+											A2(
+											$elm$html$Html$li,
+											_List_Nil,
+											_List_fromArray(
+												[
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('assets/duckduckgo.png')
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$href(
+															A2($author$project$View$searchEngineUrl, $author$project$View$DuckDuckGo, searchEngineQuery))
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('DuckDuckGo')
+														]))
+												]))
+										]);
+								} else {
+									return _List_Nil;
+								}
+							}(),
+								function () {
+								var _v1 = fc.pmid;
+								if (_v1.$ === 'Just') {
+									var pmid = _v1.a;
+									return _List_fromArray(
+										[
+											A2(
+											$elm$html$Html$li,
+											_List_Nil,
+											_List_fromArray(
+												[
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('assets/nih.png')
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$href('https://pubmed.ncbi.nlm.nih.gov/' + (pmid + '/'))
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('Original Paper')
+														]))
+												]))
+										]);
+								} else {
+									return _List_Nil;
+								}
+							}(),
+								function () {
+								var _v2 = fc.googleScholarId;
+								if (_v2.$ === 'Just') {
+									var gsid = _v2.a;
+									return _List_fromArray(
+										[
+											A2(
+											$elm$html$Html$li,
+											_List_Nil,
+											_List_fromArray(
+												[
+													A2(
+													$elm$html$Html$img,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$src('assets/google_scholar.png')
+														]),
+													_List_Nil),
+													A2(
+													$elm$html$Html$a,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$href('https://scholar.google.com/scholar?cites=' + gsid)
+														]),
+													_List_fromArray(
+														[
+															$elm$html$Html$text('Papers Using This Tool')
+														]))
+												]))
+										]);
+								} else {
+									return _List_Nil;
+								}
+							}()
+							]))),
+					function () {
+					var _v3 = fc.functionDescription;
+					if (_v3.$ === 'Just') {
+						var desc = _v3.a;
+						return A2(
+							$elm$html$Html$details,
+							_List_Nil,
+							_List_fromArray(
+								[
+									A2(
+									$elm$html$Html$summary,
+									_List_Nil,
+									_List_fromArray(
+										[
+											$elm$html$Html$text('More info…')
+										])),
+									A2(
+									$elm$html$Html$div,
+									_List_Nil,
+									_List_fromArray(
+										[
+											A2($author$project$View$markdown, _List_Nil, desc),
+											$elm$core$List$isEmpty(fc.hyperparameters) ? $elm$html$Html$text('') : A2(
+											$elm$html$Html$details,
+											_List_Nil,
+											_List_fromArray(
+												[
+													A2(
+													$elm$html$Html$summary,
+													_List_Nil,
+													_List_fromArray(
+														[
+															$elm$html$Html$text('Parameters you’ll need to set…')
+														])),
+													A2(
+													$elm$html$Html$div,
+													_List_fromArray(
+														[
+															$elm$html$Html$Attributes$class('markdown')
+														]),
+													_List_fromArray(
+														[
+															A2(
+															$elm$html$Html$p,
+															_List_Nil,
+															_List_fromArray(
+																[
+																	$elm$html$Html$text('Once you download your script, you will need to set the following parameters at the top of the file:')
+																])),
+															A2(
+															$elm$html$Html$ul,
+															_List_Nil,
+															A2(
+																$elm$core$List$map,
+																function (h) {
+																	return A2(
+																		$elm$html$Html$li,
+																		_List_Nil,
+																		_List_fromArray(
+																			[
+																				A2(
+																				$elm$html$Html$code,
+																				_List_Nil,
+																				_List_fromArray(
+																					[
+																						$elm$html$Html$text(h.name)
+																					])),
+																				$elm$html$Html$text(': ' + (h.comment + (' (default: ' + (h._default + ')'))))
+																			]));
+																},
+																fc.hyperparameters))
+														]))
+												])),
+											function () {
+											var _v4 = fc.citation;
+											if (_v4.$ === 'Just') {
+												var citation = _v4.a;
+												return A2(
+													$elm$html$Html$details,
+													_List_Nil,
+													_List_fromArray(
+														[
+															A2(
+															$elm$html$Html$summary,
+															_List_Nil,
+															_List_fromArray(
+																[
+																	$elm$html$Html$text('Citation information...')
+																])),
+															A2(
+															$elm$html$Html$div,
+															_List_fromArray(
+																[
+																	$elm$html$Html$Attributes$class('markdown')
+																]),
+															_Utils_ap(
+																_List_fromArray(
+																	[
+																		A2(
+																		$elm$html$Html$p,
+																		_List_Nil,
+																		_List_fromArray(
+																			[
+																				$elm$html$Html$text('If you use this tool, please cite:')
+																			])),
+																		A2(
+																		$elm$html$Html$blockquote,
+																		_List_Nil,
+																		_List_fromArray(
+																			[
+																				$elm$html$Html$text(citation)
+																			]))
+																	]),
+																function () {
+																	var _v5 = fc.additionalCitations;
+																	if (_v5.$ === 'Just') {
+																		var acs = _v5.a;
+																		return _Utils_ap(
+																			_List_fromArray(
+																				[
+																					A2(
+																					$elm$html$Html$p,
+																					_List_Nil,
+																					_List_fromArray(
+																						[
+																							$elm$html$Html$text('Please also cite:')
+																						]))
+																				]),
+																			A2(
+																				$elm$core$List$map,
+																				function (c) {
+																					return A2(
+																						$elm$html$Html$blockquote,
+																						_List_Nil,
+																						_List_fromArray(
+																							[
+																								$elm$html$Html$text(c)
+																							]));
+																				},
+																				acs));
+																	} else {
+																		return _List_Nil;
+																	}
+																}()))
+														]));
+											} else {
+												return $elm$html$Html$text('');
+											}
+										}(),
+											($elm$core$List$length(fc.metadataChoices) > 1) ? $elm$html$Html$text('TODO') : $elm$html$Html$text('')
+										]))
+								]));
+					} else {
+						return $elm$html$Html$text('');
+					}
+				}()
+				]));
+	});
+var $elm$html$Html$h3 = _VirtualDom_node('h3');
+var $author$project$Update$Nop = {$: 'Nop'};
+var $author$project$Update$UserClickedHelp = function (a) {
+	return {$: 'UserClickedHelp', a: a};
+};
+var $elm$virtual_dom$VirtualDom$MayStopPropagation = function (a) {
+	return {$: 'MayStopPropagation', a: a};
+};
+var $elm$html$Html$Events$stopPropagationOn = F2(
+	function (event, decoder) {
+		return A2(
+			$elm$virtual_dom$VirtualDom$on,
+			event,
+			$elm$virtual_dom$VirtualDom$MayStopPropagation(decoder));
+	});
+var $author$project$View$help = F3(
+	function (activeHelp, id, body) {
+		var active = _Utils_eq(
+			activeHelp,
+			$elm$core$Maybe$Just(id));
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$classList(
+					_List_fromArray(
+						[
+							_Utils_Tuple2('help', true),
+							_Utils_Tuple2('help-active', active)
+						]))
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('help-button'),
+							A2(
+							$elm$html$Html$Events$stopPropagationOn,
+							'click',
+							$elm$json$Json$Decode$succeed(
+								_Utils_Tuple2(
+									$author$project$Update$UserClickedHelp(id),
+									true)))
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text('?')
+						])),
+					A2(
+					$elm$html$Html$div,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('help-content'),
+							A2(
+							$elm$html$Html$Events$stopPropagationOn,
+							'click',
+							$elm$json$Json$Decode$succeed(
+								_Utils_Tuple2($author$project$Update$Nop, true)))
+						]),
+					body)
+				]));
+	});
+var $author$project$Cell$isChoice = function (c) {
+	if (c.$ === 'Code') {
+		return false;
+	} else {
+		return true;
+	}
+};
+var $author$project$View$progressBar = F2(
+	function (labels, _v0) {
+		var high = _v0.high;
+		var current = _v0.current;
+		var chunk = F2(
+			function (_class, content) {
+				return A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class(_class)
+						]),
+					content);
+			});
+		var _v1 = _Utils_Tuple2(high, current);
+		if ((_v1.a.$ === 'Just') && (_v1.b.$ === 'Just')) {
+			var h = _v1.a.a;
+			var c = _v1.b.a;
+			return A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('progress-bar')
+					]),
+				A2(
+					$elm$core$List$map,
+					function (i) {
+						if (_Utils_cmp(i, c.value) < 0) {
+							return A2(chunk, 'future', _List_Nil);
+						} else {
+							if (_Utils_eq(i, c.value)) {
+								return A2(
+									chunk,
+									'current',
+									_List_fromArray(
+										[
+											$elm$html$Html$text(c.description)
+										]));
+							} else {
+								var label = A2(
+									$elm$core$Maybe$withDefault,
+									'',
+									A2($elm$core$Dict$get, i, labels));
+								return A2(
+									chunk,
+									'past',
+									_List_fromArray(
+										[
+											$elm$html$Html$text(label)
+										]));
+							}
+						}
+					},
+					A2($elm$core$List$range, 0, h)));
+		} else {
+			return $elm$html$Html$text('');
+		}
+	});
+var $author$project$Cell$phase = function (c) {
+	if (c.$ === 'Code') {
+		var x = c.a;
+		return x.phase;
+	} else {
+		var x = c.a;
+		return x.phase;
+	}
+};
+var $author$project$View$progressLabels = function (cells) {
+	return $elm$core$Dict$fromList(
+		A2(
+			$elm$core$List$filterMap,
+			function (c) {
+				var _v0 = $author$project$Cell$phase(c);
+				if (_v0.$ === 'Just') {
+					var value = _v0.a.value;
+					var description = _v0.a.description;
+					return $elm$core$Maybe$Just(
+						_Utils_Tuple2(value, description));
+				} else {
+					return $elm$core$Maybe$Nothing;
+				}
+			},
+			cells));
 };
 var $author$project$Annotations$Intermediate = {$: 'Intermediate'};
 var $author$project$Annotations$NoSuggest = {$: 'NoSuggest'};
@@ -6981,264 +10246,330 @@ var $author$project$Annotations$split = function (s) {
 var $author$project$Annotations$removeAll = function (s) {
 	return $author$project$Annotations$split(s).b;
 };
-var $author$project$View$cellTitle = function (c) {
-	return $author$project$Annotations$removeAll(
-		function () {
-			if (c.$ === 'Code') {
-				var title = c.a.title;
-				return title;
+var $elm$html$Html$Keyed$ul = $elm$html$Html$Keyed$node('ul');
+var $author$project$View$choice = F4(
+	function (sound, highestPhase, activeHelp, status) {
+		var nextChoice = $author$project$Util$last(
+			$author$project$Util$justs(
+				A2(
+					$elm$core$List$indexedMap,
+					F2(
+						function (i, c) {
+							if (c.$ === 'Code') {
+								return $elm$core$Maybe$Nothing;
+							} else {
+								var cc = c.a;
+								return $elm$core$Maybe$Just(
+									_Utils_Tuple2(i, cc));
+							}
+						}),
+					status.cells)));
+		var labels = $author$project$View$progressLabels(status.cells);
+		var header = _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$h1,
+				_List_Nil,
+				_List_fromArray(
+					[
+						$elm$html$Html$text('Control Panel')
+					]))
+			]);
+		var _v0 = status.output;
+		if (_v0.$ === 'Just') {
+			var output = _v0.a;
+			return {
+				body: _List_fromArray(
+					[
+						$author$project$View$doneProgressBar(labels),
+						A2(
+						$elm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$elm$html$Html$text('All done!')
+							])),
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('markdown')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$p,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('You have completed all the choices you need to make.')
+									]))
+							]))
+					]),
+				footer: $elm$core$Maybe$Just(
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$button,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('left'),
+									$elm$html$Html$Events$onClick($author$project$Update$UserClickedUndo)
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text('Undo')
+								])),
+							A2(
+							$elm$html$Html$button,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('big'),
+									$elm$html$Html$Events$onClick(
+									$author$project$Update$UserRequestedDownload(
+										{filename: 'pipeline.ipynb', text: output}))
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text('Download Notebook')
+								]))
+						])),
+				header: header,
+				key: '__done'
+			};
+		} else {
+			if (nextChoice.$ === 'Just') {
+				var _v2 = nextChoice.a;
+				var cellIndex = _v2.a;
+				var cc = _v2.b;
+				var selectionMade = function () {
+					var _v5 = cc.selectedFunctionChoice;
+					if (_v5.$ === 'Just') {
+						return true;
+					} else {
+						return false;
+					}
+				}();
+				var maybePbnChoiceIndex = A2(
+					$elm$core$Maybe$map,
+					function (mc) {
+						return mc.choiceIndex;
+					},
+					A2(
+						$elm$core$Maybe$andThen,
+						function (fc) {
+							return A2($author$project$Util$at, fc.selectedMetadataChoice, fc.metadataChoices);
+						},
+						A2(
+							$elm$core$Maybe$andThen,
+							function (fci) {
+								return A2($author$project$Util$at, fci, cc.functionChoices);
+							},
+							cc.selectedFunctionChoice)));
+				return {
+					body: _Utils_ap(
+						sound ? _List_fromArray(
+							[
+								A2(
+								$author$project$View$progressBar,
+								labels,
+								{current: cc.phase, high: highestPhase}),
+								A2(
+								$elm$html$Html$h2,
+								_List_Nil,
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$span,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('choice')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text('Choice')
+											])),
+										$elm$html$Html$text(' '),
+										$elm$html$Html$text(
+										$author$project$Annotations$removeAll(cc.typeTitle)),
+										A3(
+										$author$project$View$help,
+										activeHelp,
+										'choice-type-title',
+										_List_fromArray(
+											[
+												$elm$html$Html$text('This is information about the part of the analysis you are currently working on. You’ll need to choose one of the “next steps” below based on your judgment call for what is right for your experiment!')
+											]))
+									])),
+								function () {
+								var _v3 = cc.typeDescription;
+								if (_v3.$ === 'Just') {
+									var desc = _v3.a;
+									return A2($author$project$View$markdown, _List_Nil, desc);
+								} else {
+									return $elm$html$Html$text('');
+								}
+							}(),
+								A2(
+								$elm$html$Html$h3,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('choices-header')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Choices for next step'),
+										A3(
+										$author$project$View$help,
+										activeHelp,
+										'choice-next-steps',
+										_List_fromArray(
+											[
+												$elm$html$Html$text('These are the “next steps” you can choose between for this part of the analysis.')
+											]))
+									]))
+							]) : _List_Nil,
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$Keyed$ul,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('function-choices')
+									]),
+								A2(
+									$elm$core$List$indexedMap,
+									F2(
+										function (functionIndex, fc) {
+											return _Utils_Tuple2(
+												fc.functionTitle,
+												A2(
+													$author$project$View$functionChoice,
+													{
+														cellIndex: cellIndex,
+														functionIndex: functionIndex,
+														selected: _Utils_eq(
+															$elm$core$Maybe$Just(functionIndex),
+															cc.selectedFunctionChoice)
+													},
+													fc));
+										}),
+									cc.functionChoices))
+							])),
+					footer: $elm$core$Maybe$Just(
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$button,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('left'),
+										$elm$html$Html$Events$onClick($author$project$Update$UserClickedUndo)
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Undo')
+									])),
+								A2(
+								$elm$html$Html$button,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('right'),
+										$elm$html$Html$Attributes$disabled(!selectionMade),
+										$elm$html$Html$Events$onClick(
+										$author$project$Update$UserDeselectedFunction(
+											{cellIndex: cellIndex}))
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Clear selection')
+									])),
+								A2(
+								$elm$html$Html$button,
+								_Utils_ap(
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('right'),
+											$elm$html$Html$Attributes$disabled(!selectionMade)
+										]),
+									function () {
+										if (maybePbnChoiceIndex.$ === 'Just') {
+											var i = maybePbnChoiceIndex.a;
+											return _List_fromArray(
+												[
+													$elm$html$Html$Events$onClick(
+													$author$project$Update$UserMadePbnChoice(i))
+												]);
+										} else {
+											return _List_Nil;
+										}
+									}()),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Continue')
+									]))
+							])),
+					header: header,
+					key: $elm$core$String$fromInt(
+						$elm$core$List$length(
+							A2(
+								$elm$core$List$filter,
+								function (c) {
+									return !$author$project$Cell$isChoice(c);
+								},
+								status.cells)))
+				};
 			} else {
-				var typeTitle = c.a.typeTitle;
-				return typeTitle;
-			}
-		}());
-};
-var $author$project$View$Collapsible = function (a) {
-	return {$: 'Collapsible', a: a};
-};
-var $author$project$Update$Nop = {$: 'Nop'};
-var $author$project$Update$UserMadePbnChoice = function (a) {
-	return {$: 'UserMadePbnChoice', a: a};
-};
-var $elm$core$List$drop = F2(
-	function (n, list) {
-		drop:
-		while (true) {
-			if (n <= 0) {
-				return list;
-			} else {
-				if (!list.b) {
-					return list;
-				} else {
-					var x = list.a;
-					var xs = list.b;
-					var $temp$n = n - 1,
-						$temp$list = xs;
-					n = $temp$n;
-					list = $temp$list;
-					continue drop;
-				}
+				return {
+					body: _List_fromArray(
+						[
+							A2(
+							$elm$html$Html$p,
+							_List_Nil,
+							_List_fromArray(
+								[
+									$elm$html$Html$text('Something has gone wrong… please try refreshing the page!')
+								]))
+						]),
+					footer: $elm$core$Maybe$Nothing,
+					header: header,
+					key: '__wrong'
+				};
 			}
 		}
 	});
-var $author$project$Util$at = F2(
-	function (i, xs) {
-		return $elm$core$List$head(
-			A2($elm$core$List$drop, i, xs));
-	});
-var $elm$virtual_dom$VirtualDom$attribute = F2(
-	function (key, value) {
-		return A2(
-			_VirtualDom_attribute,
-			_VirtualDom_noOnOrFormAction(key),
-			_VirtualDom_noJavaScriptOrHtmlUri(value));
-	});
-var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
-var $elm$html$Html$details = _VirtualDom_node('details');
-var $elm$html$Html$summary = _VirtualDom_node('summary');
-var $author$project$View$card = F4(
-	function (config, attrs, headerContent, bodyContent) {
-		var _v0 = function () {
-			var _v1 = config.collapse;
-			if (_v1.$ === 'NotCollapsible') {
-				return _Utils_Tuple2(
-					$elm$html$Html$div(_List_Nil),
-					$elm$html$Html$div(_List_Nil));
-			} else {
-				var openByDefault = _v1.a.openByDefault;
-				return _Utils_Tuple2(
-					$elm$html$Html$details(
-						openByDefault ? _List_fromArray(
-							[
-								A2($elm$html$Html$Attributes$attribute, 'open', '')
-							]) : _List_Nil),
-					$elm$html$Html$summary(_List_Nil));
-			}
-		}();
-		var overallWrapper = _v0.a;
-		var headerWrapper = _v0.b;
-		return A2(
-			$elm$html$Html$section,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('card'),
-				attrs),
-			_List_fromArray(
-				[
-					overallWrapper(
-					_List_fromArray(
-						[
-							headerWrapper(
-							_List_fromArray(
-								[
-									A2(
-									$elm$html$Html$header,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('card-header')
-										]),
-									_List_fromArray(
-										[headerContent]))
-								])),
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('card-body')
-								]),
-							bodyContent)
-						]))
-				]));
-	});
-var $elm$html$Html$h3 = _VirtualDom_node('h3');
-var $elm$html$Html$span = _VirtualDom_node('span');
-var $author$project$View$cardHeading = F4(
-	function (attrs, prefix, content, suffix) {
-		return A2(
-			$elm$html$Html$div,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('card-heading-wrapper'),
-				attrs),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$span,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('card-heading-prefix')
-						]),
-					prefix),
-					A2(
-					$elm$html$Html$span,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('card-heading-prefix-separator')
-						]),
-					_List_Nil),
-					A2(
-					$elm$html$Html$h3,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('card-heading')
-						]),
-					content),
-					A2(
-					$elm$html$Html$span,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('card-heading-suffix')
-						]),
-					suffix)
-				]));
-	});
-var $elm$html$Html$h4 = _VirtualDom_node('h4');
-var $author$project$View$cardInnerHeading = F2(
-	function (attrs, content) {
-		return A2(
-			$elm$html$Html$h4,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('card-inner-heading'),
-				attrs),
-			content);
-	});
-var $elm$json$Json$Encode$bool = _Json_wrap;
-var $elm$html$Html$Attributes$boolProperty = F2(
-	function (key, bool) {
-		return A2(
-			_VirtualDom_property,
-			key,
-			$elm$json$Json$Encode$bool(bool));
-	});
-var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
-var $elm$virtual_dom$VirtualDom$node = function (tag) {
-	return _VirtualDom_node(
-		_VirtualDom_noScript(tag));
+var $author$project$Core$Goal = {$: 'Goal'};
+var $author$project$Core$Prop = function (a) {
+	return {$: 'Prop', a: a};
 };
-var $elm$html$Html$node = $elm$virtual_dom$VirtualDom$node;
-var $elm$virtual_dom$VirtualDom$property = F2(
-	function (key, value) {
-		return A2(
-			_VirtualDom_property,
-			_VirtualDom_noInnerHtmlOrFormAction(key),
-			_VirtualDom_noJavaScriptOrHtmlJson(value));
-	});
-var $elm$html$Html$Attributes$property = $elm$virtual_dom$VirtualDom$property;
-var $author$project$View$fancyCode = F2(
-	function (attrs, _v0) {
-		var language = _v0.language;
-		var code = _v0.code;
-		return A3(
-			$elm$html$Html$node,
-			'fancy-code',
-			_Utils_ap(
-				_List_fromArray(
-					[
-						A2($elm$html$Html$Attributes$attribute, 'language', language),
-						A2(
-						$elm$html$Html$Attributes$property,
-						'code',
-						$elm$json$Json$Encode$string(code))
-					]),
-				attrs),
-			_List_Nil);
-	});
-var $author$project$Update$UserDeselectedFunction = function (a) {
-	return {$: 'UserDeselectedFunction', a: a};
-};
-var $author$project$Update$UserSelectedFunction = F2(
-	function (a, b) {
-		return {$: 'UserSelectedFunction', a: a, b: b};
-	});
-var $author$project$View$DuckDuckGo = {$: 'DuckDuckGo'};
-var $author$project$View$Google = {$: 'Google'};
-var $author$project$Update$UserSelectedMetadata = F2(
-	function (a, b) {
-		return {$: 'UserSelectedMetadata', a: a, b: b};
-	});
-var $elm$html$Html$blockquote = _VirtualDom_node('blockquote');
-var $elm$html$Html$code = _VirtualDom_node('code');
-var $elm$html$Html$h2 = _VirtualDom_node('h2');
-var $elm$core$Maybe$isJust = function (maybe) {
-	if (maybe.$ === 'Just') {
-		return true;
+var $author$project$Util$asSingleton = function (xs) {
+	if (xs.b && (!xs.b.b)) {
+		var x = xs.a;
+		return $elm$core$Maybe$Just(x);
 	} else {
-		return false;
+		return $elm$core$Maybe$Nothing;
 	}
 };
-var $elm_explorations$markdown$Markdown$toHtmlWith = _Markdown_toHtml;
-var $author$project$View$markdown = F2(
-	function (attrs, s) {
-		return A3(
-			$elm_explorations$markdown$Markdown$toHtmlWith,
-			{
-				defaultHighlighting: $elm$core$Maybe$Nothing,
-				githubFlavored: $elm$core$Maybe$Just(
-					{breaks: false, tables: true}),
-				sanitize: false,
-				smartypants: true
-			},
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('markdown'),
-				attrs),
-			s);
+var $author$project$Update$UserClearedStep = function (a) {
+	return {$: 'UserClearedStep', a: a};
+};
+var $author$project$Update$UserSetStep = F2(
+	function (a, b) {
+		return {$: 'UserSetStep', a: a, b: b};
+	});
+var $author$project$Annotations$getAll = function (s) {
+	return $author$project$Annotations$split(s).a;
+};
+var $author$project$Annotations$contains = F2(
+	function (a, s) {
+		return A2(
+			$elm$core$List$member,
+			a,
+			$author$project$Annotations$getAll(s));
 	});
 var $elm$html$Html$Events$alwaysStop = function (x) {
 	return _Utils_Tuple2(x, true);
 };
-var $elm$virtual_dom$VirtualDom$MayStopPropagation = function (a) {
-	return {$: 'MayStopPropagation', a: a};
-};
-var $elm$virtual_dom$VirtualDom$on = _VirtualDom_on;
-var $elm$html$Html$Events$stopPropagationOn = F2(
-	function (event, decoder) {
-		return A2(
-			$elm$virtual_dom$VirtualDom$on,
-			event,
-			$elm$virtual_dom$VirtualDom$MayStopPropagation(decoder));
-	});
 var $elm$html$Html$Events$targetValue = A2(
 	$elm$json$Json$Decode$at,
 	_List_fromArray(
@@ -7254,1858 +10585,583 @@ var $elm$html$Html$Events$onInput = function (tagger) {
 			A2($elm$json$Json$Decode$map, tagger, $elm$html$Html$Events$targetValue)));
 };
 var $elm$html$Html$option = _VirtualDom_node('option');
-var $elm$core$String$replace = F3(
-	function (before, after, string) {
-		return A2(
-			$elm$core$String$join,
-			after,
-			A2($elm$core$String$split, before, string));
-	});
-var $author$project$View$searchEngineUrl = F2(
-	function (se, query) {
-		var prefix = function () {
-			if (se.$ === 'Google') {
-				return 'https://google.com/search?q=';
-			} else {
-				return 'https://duckduckgo.com/?q=';
-			}
-		}();
-		var encodedQuery = A3($elm$core$String$replace, ' ', '+', query);
-		return _Utils_ap(prefix, encodedQuery);
-	});
 var $elm$html$Html$select = _VirtualDom_node('select');
-var $elm$html$Html$Attributes$src = function (url) {
-	return A2(
-		$elm$html$Html$Attributes$stringProperty,
-		'src',
-		_VirtualDom_noJavaScriptOrHtmlUri(url));
-};
-var $elm$virtual_dom$VirtualDom$text = _VirtualDom_text;
-var $elm$html$Html$text = $elm$virtual_dom$VirtualDom$text;
-var $elm$html$Html$ul = _VirtualDom_node('ul');
-var $elm$html$Html$Attributes$value = $elm$html$Html$Attributes$stringProperty('value');
-var $author$project$View$functionChoice = F2(
-	function (ctx, fc) {
-		var selectAdditionalInformation = _List_fromArray(
-			[
-				A2(
-				$elm$html$Html$p,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tabbed-menu-body-label')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text('Select additional information…')
-					])),
-				A2(
-				$elm$html$Html$select,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tabbed-menu-body-dropdown'),
-						$elm$html$Html$Events$onInput(
-						function (v) {
-							var _v5 = $elm$core$String$toInt(v);
-							if (_v5.$ === 'Just') {
-								var n = _v5.a;
-								return A2($author$project$Update$UserSelectedMetadata, ctx, n);
-							} else {
-								return $author$project$Update$Nop;
-							}
-						})
-					]),
-				A2(
-					$elm$core$List$indexedMap,
-					F2(
-						function (i, mc) {
-							return A2(
-								$elm$html$Html$option,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$value(
-										$elm$core$String$fromInt(i))
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text(
-										A2(
-											$elm$core$String$join,
-											', ',
-											A2(
-												$author$project$Assoc$mapCollapse,
-												F2(
-													function (k, v) {
-														return k + (' = ' + $author$project$Compile$value(v));
-													}),
-												mc.metadata)))
-									]));
-						}),
-					fc.metadataChoices))
-			]);
-		var searchEngineQuery = fc.functionTitle + ' bioinformatics';
-		return {
-			body: A2(
-				$elm$html$Html$div,
-				_List_Nil,
-				_Utils_ap(
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$ul,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('tool-search-info')
-								]),
-							_List_fromArray(
-								[
-									fc.search ? A2(
-									$elm$html$Html$li,
-									_List_Nil,
-									_List_fromArray(
-										[
-											$elm$html$Html$text('Search for '),
-											$elm$html$Html$text(fc.functionTitle),
-											$elm$html$Html$text(' on '),
-											A2(
-											$elm$html$Html$img,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$src('assets/google.webp')
-												]),
-											_List_Nil),
-											A2(
-											$elm$html$Html$a,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$href(
-													A2($author$project$View$searchEngineUrl, $author$project$View$Google, searchEngineQuery))
-												]),
-											_List_fromArray(
-												[
-													$elm$html$Html$text('Google')
-												])),
-											$elm$html$Html$text(' or '),
-											A2(
-											$elm$html$Html$img,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$src('assets/duckduckgo.png')
-												]),
-											_List_Nil),
-											A2(
-											$elm$html$Html$a,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$href(
-													A2($author$project$View$searchEngineUrl, $author$project$View$DuckDuckGo, searchEngineQuery))
-												]),
-											_List_fromArray(
-												[
-													$elm$html$Html$text('DuckDuckGo')
-												]))
-										])) : $elm$html$Html$text(''),
-									function () {
-									var _v0 = fc.pmid;
-									if (_v0.$ === 'Just') {
-										var pmid = _v0.a;
-										return A2(
-											$elm$html$Html$li,
-											_List_Nil,
-											_List_fromArray(
-												[
-													$elm$html$Html$text('Read the ' + (fc.functionTitle + ' paper via ')),
-													A2(
-													$elm$html$Html$img,
-													_List_fromArray(
-														[
-															$elm$html$Html$Attributes$src('assets/nih.png')
-														]),
-													_List_Nil),
-													A2(
-													$elm$html$Html$a,
-													_List_fromArray(
-														[
-															$elm$html$Html$Attributes$href('https://pubmed.ncbi.nlm.nih.gov/' + (pmid + '/'))
-														]),
-													_List_fromArray(
-														[
-															$elm$html$Html$text('PubMed')
-														]))
-												]));
-									} else {
-										return $elm$html$Html$text('');
-									}
-								}(),
-									function () {
-									var _v1 = fc.googleScholarId;
-									if (_v1.$ === 'Just') {
-										var gsid = _v1.a;
-										return A2(
-											$elm$html$Html$li,
-											_List_Nil,
-											_List_fromArray(
-												[
-													$elm$html$Html$text('Browse papers that use ' + (fc.functionTitle + ' in ')),
-													A2(
-													$elm$html$Html$img,
-													_List_fromArray(
-														[
-															$elm$html$Html$Attributes$src('assets/google_scholar.png')
-														]),
-													_List_Nil),
-													A2(
-													$elm$html$Html$a,
-													_List_fromArray(
-														[
-															$elm$html$Html$Attributes$href('https://scholar.google.com/scholar?cites=' + gsid)
-														]),
-													_List_fromArray(
-														[
-															$elm$html$Html$text('Google Scholar')
-														]))
-												]));
-									} else {
-										return $elm$html$Html$text('');
-									}
-								}()
-								])),
-							A2(
-							$author$project$View$markdown,
-							_List_Nil,
-							A2($elm$core$Maybe$withDefault, '', fc.functionDescription))
-						]),
-					_Utils_ap(
-						$elm$core$List$isEmpty(fc.hyperparameters) ? _List_Nil : _List_fromArray(
-							[
-								A2(
-								$elm$html$Html$div,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('markdown')
-									]),
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$h2,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Parameters to set')
-											])),
-										A2(
-										$elm$html$Html$p,
-										_List_Nil,
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Once you download your script, you will need to set the following parameters at the top of the file:')
-											])),
-										A2(
-										$elm$html$Html$ul,
-										_List_Nil,
-										A2(
-											$elm$core$List$map,
-											function (h) {
-												return A2(
-													$elm$html$Html$li,
-													_List_Nil,
-													_List_fromArray(
-														[
-															A2(
-															$elm$html$Html$code,
-															_List_Nil,
-															_List_fromArray(
-																[
-																	$elm$html$Html$text(h.name)
-																])),
-															$elm$html$Html$text(': ' + (h.comment + (' (default: ' + (h._default + ')'))))
-														]));
-											},
-											fc.hyperparameters))
-									]))
-							]),
-						_Utils_ap(
-							function () {
-								var _v2 = fc.citation;
-								if (_v2.$ === 'Just') {
-									var citation = _v2.a;
-									return _List_fromArray(
-										[
-											A2(
-											$elm$html$Html$div,
-											_List_fromArray(
-												[
-													$elm$html$Html$Attributes$class('markdown')
-												]),
-											_Utils_ap(
-												_List_fromArray(
-													[
-														A2(
-														$elm$html$Html$h2,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('Citation')
-															])),
-														A2(
-														$elm$html$Html$p,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text('If you use ' + (fc.functionTitle + ', please cite it as:'))
-															])),
-														A2(
-														$elm$html$Html$blockquote,
-														_List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text(citation)
-															]))
-													]),
-												function () {
-													var _v3 = fc.additionalCitations;
-													if (_v3.$ === 'Just') {
-														var acs = _v3.a;
-														return _Utils_ap(
-															_List_fromArray(
-																[
-																	A2(
-																	$elm$html$Html$p,
-																	_List_Nil,
-																	_List_fromArray(
-																		[
-																			$elm$html$Html$text('Please also cite:')
-																		]))
-																]),
-															A2(
-																$elm$core$List$map,
-																function (c) {
-																	return A2(
-																		$elm$html$Html$blockquote,
-																		_List_Nil,
-																		_List_fromArray(
-																			[
-																				$elm$html$Html$text(c)
-																			]));
-																},
-																acs));
-													} else {
-														return _List_Nil;
-													}
-												}()))
-										]);
-								} else {
-									return _List_Nil;
-								}
-							}(),
-							_Utils_ap(
-								($elm$core$List$length(fc.metadataChoices) > 1) ? selectAdditionalInformation : _List_Nil,
-								function () {
-									var _v4 = fc.code;
-									if (_v4.$ === 'Nothing') {
-										return _List_Nil;
-									} else {
-										var code = _v4.a;
-										return _List_fromArray(
-											[
-												A2(
-												$elm$html$Html$p,
-												_List_fromArray(
-													[
-														$elm$html$Html$Attributes$class('tabbed-menu-body-label')
-													]),
-												_List_fromArray(
-													[
-														$elm$html$Html$text('Code preview…')
-													])),
-												A2(
-												$elm$html$Html$div,
-												_List_fromArray(
-													[
-														$elm$html$Html$Attributes$class('code-preview')
-													]),
-												_List_fromArray(
-													[
-														A2(
-														$author$project$View$fancyCode,
-														_List_Nil,
-														{code: code, language: 'python'})
-													]))
-											]);
-									}
-								}()))))),
-			heading: $elm$html$Html$text(fc.functionTitle)
-		};
-	});
-var $elm$virtual_dom$VirtualDom$Normal = function (a) {
-	return {$: 'Normal', a: a};
-};
-var $elm$html$Html$Events$on = F2(
-	function (event, decoder) {
-		return A2(
-			$elm$virtual_dom$VirtualDom$on,
-			event,
-			$elm$virtual_dom$VirtualDom$Normal(decoder));
-	});
-var $elm$html$Html$Events$onClick = function (msg) {
-	return A2(
-		$elm$html$Html$Events$on,
-		'click',
-		$elm$json$Json$Decode$succeed(msg));
-};
-var $elm$core$List$unzip = function (pairs) {
-	var step = F2(
-		function (_v0, _v1) {
-			var x = _v0.a;
-			var y = _v0.b;
-			var xs = _v1.a;
-			var ys = _v1.b;
-			return _Utils_Tuple2(
-				A2($elm$core$List$cons, x, xs),
-				A2($elm$core$List$cons, y, ys));
-		});
-	return A3(
-		$elm$core$List$foldr,
-		step,
-		_Utils_Tuple2(_List_Nil, _List_Nil),
-		pairs);
-};
-var $author$project$View$tabbedMenu = F3(
-	function (attrs, _v0, content) {
-		var selectionEvent = _v0.selectionEvent;
-		var deselectionEvent = _v0.deselectionEvent;
-		var selectedIndex = _v0.selectedIndex;
-		var _v1 = $elm$core$List$unzip(
-			A2(
-				$elm$core$List$indexedMap,
-				F2(
-					function (i, _v2) {
-						var heading = _v2.heading;
-						var body = _v2.body;
-						var selectedAttr = $elm$html$Html$Attributes$classList(
-							_List_fromArray(
-								[
-									_Utils_Tuple2(
-									'tabbed-menu-selected',
-									_Utils_eq(
-										selectedIndex,
-										$elm$core$Maybe$Just(i)))
-								]));
-						var selected = _Utils_eq(
-							selectedIndex,
-							$elm$core$Maybe$Just(i));
-						return _Utils_Tuple2(
-							A2(
-								$elm$html$Html$div,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('tabbed-menu-header'),
-										selectedAttr,
-										$elm$html$Html$Events$onClick(
-										selected ? deselectionEvent : selectionEvent(i))
-									]),
-								_List_fromArray(
-									[heading])),
-							A2(
-								$elm$html$Html$div,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('tabbed-menu-body'),
-										selectedAttr
-									]),
-								_List_fromArray(
-									[body])));
-					}),
-				content));
-		var headers = _v1.a;
-		var bodies = _v1.b;
-		return A2(
-			$elm$html$Html$div,
-			_Utils_ap(
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tabbed-menu'),
-						$elm$html$Html$Attributes$classList(
-						_List_fromArray(
-							[
-								_Utils_Tuple2(
-								'closed',
-								_Utils_eq(selectedIndex, $elm$core$Maybe$Nothing))
-							]))
-					]),
-				attrs),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('tabbed-menu-headers')
-						]),
-					headers),
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('tabbed-menu-bodies')
-						]),
-					bodies)
-				]));
-	});
-var $author$project$View$functionChoices = F2(
-	function (ctx, fcs) {
-		return A3(
-			$author$project$View$tabbedMenu,
-			_List_Nil,
-			{
-				deselectionEvent: $author$project$Update$UserDeselectedFunction(
-					{cellIndex: ctx.cellIndex}),
-				selectedIndex: ctx.selectedFunctionChoice,
-				selectionEvent: $author$project$Update$UserSelectedFunction(
-					{cellIndex: ctx.cellIndex})
-			},
-			A2(
-				$elm$core$List$indexedMap,
-				F2(
-					function (i, fc) {
-						return A2(
-							$author$project$View$functionChoice,
-							{cellIndex: ctx.cellIndex, functionIndex: i},
-							fc);
-					}),
-				fcs));
-	});
-var $author$project$View$inlineMarkdown = F2(
-	function (attrs, s) {
-		return A2(
-			$author$project$View$markdown,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('inline'),
-				attrs),
-			s);
-	});
-var $author$project$View$cell = F2(
-	function (ctx, c) {
-		if (c.$ === 'Code') {
-			var code = c.a.code;
-			var openWhenEditing = c.a.openWhenEditing;
-			return A4(
-				$author$project$View$card,
-				{
-					collapse: $author$project$View$Collapsible(
-						{openByDefault: openWhenEditing})
-				},
-				_Utils_ap(
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('cell-code'),
-							$elm$html$Html$Attributes$id(
-							$author$project$View$cellId(ctx.cellIndex))
-						]),
-					openWhenEditing ? _List_fromArray(
-						[
-							A2($elm$html$Html$Attributes$attribute, 'data-popinkey', code)
-						]) : _List_Nil),
-				A4(
-					$author$project$View$cardHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text('Code')
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text(
-							$author$project$View$cellTitle(c))
-						]),
-					_List_Nil),
-				_List_fromArray(
-					[
-						$elm$core$String$isEmpty(
-						$elm$core$String$trim(code)) ? A2(
-						$elm$html$Html$div,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('nothing-here')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('There\'s nothing here just yet!')
-							])) : A2(
-						$author$project$View$fancyCode,
-						_List_Nil,
-						{code: code, language: 'python'})
-					]));
-		} else {
-			var x = c.a;
-			var suffix = ($elm$core$List$length(x.functionChoices) === 1) ? ' (there\'s only one option in this case)' : '';
-			return A4(
-				$author$project$View$card,
-				{
-					collapse: $author$project$View$Collapsible(
-						{openByDefault: true})
-				},
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('cell-choice'),
-						$elm$html$Html$Attributes$id(
-						$author$project$View$cellId(ctx.cellIndex))
-					]),
-				A4(
-					$author$project$View$cardHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$span,
-							_List_Nil,
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Choice')
-								]))
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text(
-							$author$project$View$cellTitle(c))
-						]),
-					_List_Nil),
-				_List_fromArray(
-					[
-						A2(
-						$author$project$View$markdown,
-						_List_Nil,
-						A2($elm$core$Maybe$withDefault, '', x.typeDescription)),
-						A2(
-						$author$project$View$cardInnerHeading,
-						_List_Nil,
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Choices for possible next steps' + suffix)
-							])),
-						($elm$core$List$length(x.functionChoices) > 1) ? A2(
-						$elm$html$Html$ul,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('use-hints')
-							]),
-						A2(
-							$elm$core$List$filterMap,
-							function (fc) {
-								var _v1 = fc.use;
-								if (_v1.$ === 'Just') {
-									var use = _v1.a;
-									return $elm$core$Maybe$Just(
-										A2(
-											$elm$html$Html$li,
-											_List_Nil,
-											_List_fromArray(
-												[
-													A2(
-													$elm$html$Html$b,
-													_List_Nil,
-													_List_fromArray(
-														[
-															$elm$html$Html$text('Tip:')
-														])),
-													A2(
-													$elm$html$Html$i,
-													_List_Nil,
-													_List_fromArray(
-														[
-															$elm$html$Html$text(' You may want to use '),
-															A2(
-															$elm$html$Html$b,
-															_List_Nil,
-															_List_fromArray(
-																[
-																	$elm$html$Html$text(fc.functionTitle)
-																])),
-															$elm$html$Html$text(' if you want… ')
-														])),
-													A2($author$project$View$inlineMarkdown, _List_Nil, use)
-												])));
-								} else {
-									return $elm$core$Maybe$Nothing;
-								}
-							},
-							x.functionChoices)) : $elm$html$Html$text(''),
-						A2(
-						$author$project$View$functionChoices,
-						{cellIndex: ctx.cellIndex, selectedFunctionChoice: x.selectedFunctionChoice},
-						x.functionChoices),
-						function () {
-						var maybePbnChoiceIndex = A2(
-							$elm$core$Maybe$map,
-							function (mc) {
-								return mc.choiceIndex;
-							},
-							A2(
-								$elm$core$Maybe$andThen,
-								function (fc) {
-									return A2($author$project$Util$at, fc.selectedMetadataChoice, fc.metadataChoices);
-								},
-								A2(
-									$elm$core$Maybe$andThen,
-									function (fci) {
-										return A2($author$project$Util$at, fci, x.functionChoices);
-									},
-									x.selectedFunctionChoice)));
-						var event = A2(
-							$elm$core$Maybe$withDefault,
-							$author$project$Update$Nop,
-							A2($elm$core$Maybe$map, $author$project$Update$UserMadePbnChoice, maybePbnChoiceIndex));
-						var disabled = _Utils_eq(maybePbnChoiceIndex, $elm$core$Maybe$Nothing);
-						return A2(
-							$elm$html$Html$button,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('standout-button'),
-									$elm$html$Html$Attributes$disabled(disabled),
-									$elm$html$Html$Events$onClick(event)
-								]),
-							A2(
-								$elm$core$List$cons,
-								$elm$html$Html$text('Make selection'),
-								disabled ? _List_fromArray(
-									[
-										A2(
-										$elm$html$Html$div,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$class('subtitle')
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('(Choose an analysis first)')
-											]))
-									]) : _List_Nil));
-					}()
-					]));
-		}
-	});
-var $author$project$Cell$key = function (c) {
-	if (c.$ === 'Code') {
-		var x = c.a;
-		return x.code;
-	} else {
-		var x = c.a;
-		return x.varName;
-	}
-};
-var $author$project$View$directManipulationPbn = function (cells) {
-	return A2(
-		$elm$core$List$indexedMap,
-		F2(
-			function (i, c) {
-				return _Utils_Tuple2(
-					$author$project$Cell$key(c),
-					A2(
-						$author$project$View$cell,
-						{cellIndex: i},
-						c));
-			}),
-		cells);
-};
-var $elm$html$Html$footer = _VirtualDom_node('footer');
-var $author$project$Cell$isChoice = function (c) {
-	if (c.$ === 'Code') {
-		return false;
-	} else {
-		return true;
-	}
-};
-var $elm$html$Html$nav = _VirtualDom_node('nav');
-var $author$project$Util$findFirst = F2(
-	function (f, xs) {
-		return $elm$core$List$head(
-			A2($elm$core$List$filter, f, xs));
-	});
-var $elm$core$Tuple$pair = F2(
-	function (a, b) {
-		return _Utils_Tuple2(a, b);
-	});
-var $author$project$View$nextChoice = function (cells) {
-	return A2(
-		$elm$core$Maybe$map,
-		$elm$core$Tuple$first,
-		A2(
-			$author$project$Util$findFirst,
-			function (_v0) {
-				var c = _v0.b;
-				return $author$project$Cell$isChoice(c);
-			},
-			A2($elm$core$List$indexedMap, $elm$core$Tuple$pair, cells)));
-};
-var $elm$virtual_dom$VirtualDom$keyedNode = function (tag) {
-	return _VirtualDom_keyedNode(
-		_VirtualDom_noScript(tag));
-};
-var $elm$html$Html$Keyed$node = $elm$virtual_dom$VirtualDom$keyedNode;
-var $author$project$View$solutionPrefix = '';
-var $author$project$View$pbnStatus = function (ms) {
-	if (ms.$ === 'Nothing') {
-		return _List_Nil;
-	} else {
-		var cells = ms.a.cells;
-		var output = ms.a.output;
-		var canUndo = ms.a.canUndo;
-		var outline = A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('outline-wrapper')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$nav,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('outline')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$h3,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('outline-heading')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Outline')
-								])),
-							A2(
-							$elm$html$Html$ul,
-							_List_Nil,
-							A2(
-								$elm$core$List$indexedMap,
-								F2(
-									function (cellIndex, c) {
-										return A2(
-											$elm$html$Html$li,
-											_List_Nil,
-											_List_fromArray(
-												[
-													A2(
-													$elm$html$Html$a,
-													_List_fromArray(
-														[
-															$elm$html$Html$Attributes$href(
-															'#' + $author$project$View$cellId(cellIndex))
-														]),
-													_Utils_ap(
-														$author$project$Cell$isChoice(c) ? _List_fromArray(
-															[
-																A2(
-																$elm$html$Html$span,
-																_List_fromArray(
-																	[
-																		$elm$html$Html$Attributes$class('card-reference'),
-																		$elm$html$Html$Attributes$class('cell-choice')
-																	]),
-																_List_fromArray(
-																	[
-																		$elm$html$Html$text('Choice')
-																	])),
-																$elm$html$Html$text(' ')
-															]) : _List_Nil,
-														_List_fromArray(
-															[
-																$elm$html$Html$text(
-																$author$project$View$cellTitle(c))
-															])))
-												]));
-									}),
-								cells))
-						]))
-				]));
-		return _List_fromArray(
-			[
-				A2(
-				$elm$html$Html$p,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tip')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text('Just like in Jupyter notebooks, this interface consists of many '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-code')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Code')
-							])),
-						$elm$html$Html$text(' cells. However, now there are also '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-choice')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Choice')
-							])),
-						$elm$html$Html$text(' cells! When you see a '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-choice')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Choice')
-							])),
-						$elm$html$Html$text(' cell, decide which analysis to run for that part of the code. When you make the selection, the '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-choice')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Choice')
-							])),
-						$elm$html$Html$text(' cell will become a '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-code')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Code')
-							])),
-						$elm$html$Html$text(' cell.')
-					])),
-				A2(
-				$elm$html$Html$p,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tip')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text('Choosing between analyses in a '),
-						A2(
-						$elm$html$Html$span,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('card-reference'),
-								$elm$html$Html$Attributes$class('cell-choice')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Choice')
-							])),
-						$elm$html$Html$text(' cell can be quite challenging. Please take your time, read the information at each step, and search the Internet for resources that could help you make your decision!')
-					])),
-				outline,
-				A3(
-				$elm$html$Html$Keyed$node,
-				'pop-in',
-				_List_Nil,
-				$author$project$View$directManipulationPbn(cells)),
-				A2(
-				$elm$html$Html$footer,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('controls')
-					]),
-				_List_fromArray(
-					[
-						A2(
-						$elm$html$Html$button,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('standout-button'),
-								$elm$html$Html$Attributes$disabled(!canUndo),
-								$elm$html$Html$Events$onClick($author$project$Update$UserClickedUndo)
-							]),
-						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$span,
-								_List_Nil,
-								_List_fromArray(
-									[
-										$elm$html$Html$text('Undo')
-									]))
-							])),
-						function () {
-						var _v1 = _Utils_Tuple2(
-							$author$project$View$nextChoice(cells),
-							output);
-						if (_v1.a.$ === 'Just') {
-							var i = _v1.a.a;
-							return A2(
-								$elm$html$Html$button,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('standout-button'),
-										$elm$html$Html$Attributes$class('post-popin-attention')
-									]),
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$a,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$href(
-												'#' + $author$project$View$cellId(i))
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Next '),
-												A2(
-												$elm$html$Html$span,
-												_List_fromArray(
-													[
-														$elm$html$Html$Attributes$class('card-reference'),
-														$elm$html$Html$Attributes$class('cell-choice')
-													]),
-												_List_fromArray(
-													[
-														$elm$html$Html$text('Choice')
-													]))
-											]))
-									]));
-						} else {
-							if (_v1.b.$ === 'Just') {
-								var _v2 = _v1.a;
-								var solutionString = _v1.b.a;
-								return A2(
-									$elm$html$Html$button,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('standout-button'),
-											$elm$html$Html$Attributes$class('post-popin-attention'),
-											$elm$html$Html$Attributes$class('extra-standout'),
-											$elm$html$Html$Events$onClick(
-											$author$project$Update$UserRequestedDownload(
-												{
-													filename: 'pipeline.ipynb',
-													text: _Utils_ap($author$project$View$solutionPrefix, solutionString)
-												}))
-										]),
-									_List_fromArray(
-										[
-											$elm$html$Html$text('Download notebook')
-										]));
-							} else {
-								var _v3 = _v1.a;
-								var _v4 = _v1.b;
-								return $elm$html$Html$text('');
-							}
-						}
-					}()
-					]))
-			]);
-	}
-};
-var $author$project$Core$Goal = {$: 'Goal'};
-var $author$project$Core$Prop = function (a) {
-	return {$: 'Prop', a: a};
-};
-var $author$project$Update$UserAddedBlankStep = {$: 'UserAddedBlankStep'};
-var $author$project$Update$UserClickedExample = {$: 'UserClickedExample'};
-var $author$project$View$group = F3(
-	function (attrs, headerContent, bodyContent) {
-		return A2(
-			$elm$html$Html$section,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('group'),
-				attrs),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$header,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('group-header')
-						]),
-					_List_fromArray(
-						[headerContent])),
-					A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('group-body')
-						]),
-					bodyContent)
-				]));
-	});
-var $author$project$View$groupHeading = F2(
-	function (attrs, content) {
-		return A2(
-			$elm$html$Html$h2,
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$Attributes$class('group-heading'),
-				attrs),
-			content);
-	});
-var $author$project$View$NotCollapsible = {$: 'NotCollapsible'};
-var $author$project$Update$UserClearedStep = function (a) {
-	return {$: 'UserClearedStep', a: a};
-};
-var $author$project$Update$UserRemovedStep = function (a) {
-	return {$: 'UserRemovedStep', a: a};
-};
-var $author$project$Update$UserSetStep = F2(
-	function (a, b) {
-		return {$: 'UserSetStep', a: a, b: b};
-	});
-var $author$project$Update$UserSetArgument = F3(
-	function (a, b, c) {
-		return {$: 'UserSetArgument', a: a, b: b, c: c};
-	});
-var $author$project$Annotations$getAll = function (s) {
-	return $author$project$Annotations$split(s).a;
-};
-var $author$project$Annotations$contains = F2(
-	function (a, s) {
-		return A2(
-			$elm$core$List$member,
-			a,
-			$author$project$Annotations$getAll(s));
-	});
-var $elm$html$Html$Attributes$for = $elm$html$Html$Attributes$stringProperty('htmlFor');
-var $elm$core$Dict$get = F2(
-	function (targetKey, dict) {
-		get:
-		while (true) {
-			if (dict.$ === 'RBEmpty_elm_builtin') {
-				return $elm$core$Maybe$Nothing;
-			} else {
-				var key = dict.b;
-				var value = dict.c;
-				var left = dict.d;
-				var right = dict.e;
-				var _v1 = A2($elm$core$Basics$compare, targetKey, key);
-				switch (_v1.$) {
-					case 'LT':
-						var $temp$targetKey = targetKey,
-							$temp$dict = left;
-						targetKey = $temp$targetKey;
-						dict = $temp$dict;
-						continue get;
-					case 'EQ':
-						return $elm$core$Maybe$Just(value);
-					default:
-						var $temp$targetKey = targetKey,
-							$temp$dict = right;
-						targetKey = $temp$targetKey;
-						dict = $temp$dict;
-						continue get;
-				}
-			}
-		}
-	});
-var $elm$html$Html$input = _VirtualDom_node('input');
-var $elm$core$List$intersperse = F2(
-	function (sep, xs) {
-		if (!xs.b) {
-			return _List_Nil;
-		} else {
-			var hd = xs.a;
-			var tl = xs.b;
-			var step = F2(
-				function (x, rest) {
-					return A2(
-						$elm$core$List$cons,
-						sep,
-						A2($elm$core$List$cons, x, rest));
-				});
-			var spersed = A3($elm$core$List$foldr, step, _List_Nil, tl);
-			return A2($elm$core$List$cons, hd, spersed);
-		}
-	});
-var $elm$html$Html$label = _VirtualDom_node('label');
-var $elm$html$Html$Attributes$placeholder = $elm$html$Html$Attributes$stringProperty('placeholder');
-var $author$project$View$arg = F6(
-	function (pi, argTitles, argDescriptions, argExamples, argName, _v0) {
-		var _v1 = _v0.a;
-		var valueStr = _v1.a;
-		var suggestions = _v0.b;
-		var id = 'step-argument' + (function () {
-			if (pi.$ === 'Goal') {
-				return 'GOAL';
-			} else {
-				var i = pi.a;
-				return $elm$core$String$fromInt(i);
-			}
-		}() + argName);
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('step-arg')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$label,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$for(id),
-							$elm$html$Html$Attributes$class('card-inner-heading')
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text(
-							A2(
-								$elm$core$Maybe$withDefault,
-								argName,
-								A2(
-									$elm$core$Maybe$map,
-									$author$project$Annotations$removeAll,
-									A2($elm$core$Dict$get, argName, argTitles))))
-						])),
-					A2(
-					$elm$html$Html$input,
-					_List_fromArray(
-						[
-							$elm$html$Html$Events$onInput(
-							A2($author$project$Update$UserSetArgument, pi, argName)),
-							$elm$html$Html$Attributes$id(id),
-							$elm$html$Html$Attributes$placeholder(
-							function () {
-								var _v2 = A2($elm$core$Dict$get, argName, argExamples);
-								if (_v2.$ === 'Just') {
-									var ex = _v2.a;
-									return 'Enter information here, for example: ' + ex;
-								} else {
-									return 'Enter information here…';
-								}
-							}()),
-							$elm$html$Html$Attributes$value(valueStr)
-						]),
-					_List_Nil),
-					($elm$core$List$isEmpty(suggestions) || _Utils_eq(
-					$elm$core$Maybe$Just(true),
-					A2(
-						$elm$core$Maybe$map,
-						$author$project$Annotations$contains($author$project$Annotations$NoSuggest),
-						A2($elm$core$Dict$get, argName, argTitles)))) ? $elm$html$Html$text('') : A2(
-					$elm$html$Html$div,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('suggestion-tip')
-						]),
-					A2(
-						$elm$core$List$cons,
-						$elm$html$Html$text('Try one of the following: '),
-						A2(
-							$elm$core$List$intersperse,
-							$elm$html$Html$text(', '),
-							A2(
-								$elm$core$List$map,
-								function (sug) {
-									var s = $author$project$Core$unparse(sug);
-									return A2(
-										$elm$html$Html$button,
-										_List_fromArray(
-											[
-												$elm$html$Html$Events$onClick(
-												A3($author$project$Update$UserSetArgument, pi, argName, s))
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text(s)
-											]));
-								},
-								suggestions)))),
-					function () {
-					var _v3 = A2($elm$core$Dict$get, argName, argDescriptions);
-					if (_v3.$ === 'Just') {
-						var desc = _v3.a;
-						return A2($author$project$View$markdown, _List_Nil, desc);
-					} else {
-						return $elm$html$Html$text('');
-					}
-				}()
-				]));
-	});
-var $author$project$View$args = F5(
-	function (pi, argTitles, argDescriptions, argExamples, a) {
-		return A2(
-			$author$project$Assoc$mapCollapse,
-			A4($author$project$View$arg, pi, argTitles, argDescriptions, argExamples),
-			a);
-	});
-var $author$project$Assoc$leftMergeWith = F3(
-	function (missing, left, right) {
-		return A2(
-			$author$project$Assoc$map,
-			F2(
-				function (k, v1) {
-					return _Utils_Tuple2(
-						v1,
-						function () {
-							var _v0 = A2($author$project$Assoc$get, k, right);
-							if (_v0.$ === 'Nothing') {
-								return missing;
-							} else {
-								var v2 = _v0.a;
-								return v2;
-							}
-						}());
-				}),
-			left);
-	});
 var $elm$html$Html$Attributes$selected = $elm$html$Html$Attributes$boolProperty('selected');
-var $author$project$View$step = F4(
-	function (library, suggestions, pi, s) {
-		var blankName = 'Choose a step…';
-		var inputEvent = $elm$html$Html$Events$onInput(
-			function (k) {
-				return _Utils_eq(k, blankName) ? $author$project$Update$UserClearedStep(pi) : A2($author$project$Update$UserSetStep, pi, k);
-			});
-		var options = A2(
-			$elm$core$List$filter,
-			function (_v6) {
-				var displayName = _v6.b;
-				return !A2($author$project$Annotations$contains, $author$project$Annotations$Intermediate, displayName);
-			},
-			A2(
-				$elm$core$List$cons,
-				_Utils_Tuple2(blankName, blankName),
-				A2(
-					$author$project$Assoc$mapCollapse,
-					F2(
-						function (k, sig) {
-							return _Utils_Tuple2(
-								k,
-								A2($elm$core$Maybe$withDefault, k, sig.title));
-						}),
-					library)));
-		var _v0 = function () {
-			if (s.$ === 'Nothing') {
-				return _Utils_Tuple2(blankName, _List_Nil);
+var $elm$html$Html$Attributes$value = $elm$html$Html$Attributes$stringProperty('value');
+var $author$project$View$factSelect = F5(
+	function (lib, blankName, pi, mfact, enabled) {
+		var selectedName = function () {
+			if (mfact.$ === 'Just') {
+				var fact = mfact.a;
+				return $elm$core$Maybe$Just(fact.name);
 			} else {
-				var f = s.a;
-				return _Utils_Tuple2(
-					f.name,
-					A5(
-						$author$project$View$args,
-						pi,
-						f.sig.paramTitles,
-						f.sig.paramDescriptions,
-						f.sig.paramExamples,
-						A3($author$project$Assoc$leftMergeWith, _List_Nil, f.args, suggestions)));
+				return $elm$core$Maybe$Nothing;
 			}
 		}();
-		var selectedName = _v0.a;
-		var extras = _v0.b;
-		var dropdown = A2(
-			$elm$html$Html$select,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('step-title'),
-					inputEvent
-				]),
-			A2(
-				$elm$core$List$map,
-				function (_v5) {
-					var name = _v5.a;
-					var displayName = _v5.b;
-					return A2(
+		var wrap = F3(
+			function (sortKey, key, title) {
+				return _Utils_Tuple2(
+					sortKey,
+					A2(
 						$elm$html$Html$option,
 						_List_fromArray(
 							[
+								$elm$html$Html$Attributes$value(key),
 								$elm$html$Html$Attributes$selected(
-								_Utils_eq(name, selectedName)),
-								$elm$html$Html$Attributes$value(name)
+								_Utils_eq(
+									$elm$core$Maybe$Just(key),
+									selectedName))
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(displayName)
-							]));
-				},
-				A2(
-					$elm$core$List$sortBy,
-					function (_v4) {
-						var displayName = _v4.b;
-						return displayName;
-					},
-					options)));
-		var _v2 = function () {
-			if (pi.$ === 'Prop') {
-				var i = pi.a;
-				return _Utils_Tuple3(
-					'Step',
-					'step',
-					A2(
-						$elm$html$Html$button,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('step-delete'),
-								$elm$html$Html$Events$onClick(
-								$author$project$Update$UserRemovedStep(i))
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('×')
+								$elm$html$Html$text(title)
 							])));
-			} else {
-				return _Utils_Tuple3(
-					'Goal',
-					'goal',
-					$elm$html$Html$text(''));
-			}
-		}();
-		var prefix = _v2.a;
-		var _class = _v2.b;
-		var deleteButton = _v2.c;
-		return A4(
-			$author$project$View$card,
-			{collapse: $author$project$View$NotCollapsible},
+			});
+		var wrappedOptions = A2(
+			$elm$core$List$cons,
+			A3(wrap, '', blankName, blankName),
+			A2(
+				$elm$core$List$filterMap,
+				function (_v2) {
+					var key = _v2.a;
+					var sig = _v2.b;
+					var _v3 = sig.title;
+					if (_v3.$ === 'Nothing') {
+						return $elm$core$Maybe$Just(
+							A3(wrap, key, key, key));
+					} else {
+						var title = _v3.a;
+						return A2($author$project$Annotations$contains, $author$project$Annotations$Intermediate, title) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(
+							A3(wrap, title, key, title));
+					}
+				},
+				lib));
+		var options = A2(
+			$elm$core$List$map,
+			function (_v1) {
+				var el = _v1.b;
+				return el;
+			},
+			A2(
+				$elm$core$List$sortBy,
+				function (_v0) {
+					var title = _v0.a;
+					return title;
+				},
+				wrappedOptions));
+		return A2(
+			$elm$html$Html$select,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class(_class)
+					$elm$html$Html$Attributes$disabled(!enabled),
+					$elm$html$Html$Attributes$value(
+					A2($elm$core$Maybe$withDefault, blankName, selectedName)),
+					$elm$html$Html$Events$onInput(
+					function (key) {
+						return _Utils_eq(key, blankName) ? $author$project$Update$UserClearedStep(pi) : A2($author$project$Update$UserSetStep, pi, key);
+					})
 				]),
-			A4(
-				$author$project$View$cardHeading,
-				_List_Nil,
-				_List_fromArray(
-					[
-						$elm$html$Html$text(prefix)
-					]),
-				_List_fromArray(
-					[dropdown]),
-				_List_fromArray(
-					[deleteButton])),
-			extras);
+			options);
 	});
-var $author$project$View$program = F2(
-	function (ctx, prog) {
-		return _List_fromArray(
-			[
-				A3(
-				$author$project$View$group,
-				_List_Nil,
-				$elm$html$Html$text(''),
-				_List_fromArray(
-					[
-						A2(
-						$elm$html$Html$p,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$class('tip')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Fill out your experimental workflow below, or '),
-								A2(
-								$elm$html$Html$button,
-								_List_fromArray(
-									[
-										$elm$html$Html$Events$onClick($author$project$Update$UserClickedExample)
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text('click here to try an example!')
-									]))
-							]))
-					])),
-				A3(
-				$author$project$View$group,
-				_List_Nil,
-				A2(
-					$author$project$View$groupHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text('Experimental workflow')
-						])),
-				_Utils_ap(
-					A2(
-						$elm$core$List$indexedMap,
-						F2(
-							function (i, s) {
-								return A4(
-									$author$project$View$step,
-									ctx.library.props,
-									_List_Nil,
-									$author$project$Core$Prop(i),
-									s);
-							}),
-						prog.props),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$button,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('step-add'),
-									$elm$html$Html$Events$onClick($author$project$Update$UserAddedBlankStep)
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Add step')
-								]))
-						]))),
-				A3(
-				$author$project$View$group,
-				_List_Nil,
-				A2(
-					$author$project$View$groupHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$elm$html$Html$text('Goal of experiment')
-						])),
-				_List_fromArray(
-					[
-						A4($author$project$View$step, ctx.library.types, ctx.goalSuggestions, $author$project$Core$Goal, prog.goal)
-					]))
-			]);
-	});
-var $author$project$Version$stable = 'STABLE' === 'STABLE';
+var $author$project$Util$joinMaybe = function (mmx) {
+	if (mmx.$ === 'Nothing') {
+		return $elm$core$Maybe$Nothing;
+	} else {
+		if (mmx.a.$ === 'Nothing') {
+			var _v1 = mmx.a;
+			return $elm$core$Maybe$Nothing;
+		} else {
+			var x = mmx.a.a;
+			return $elm$core$Maybe$Just(x);
+		}
+	}
+};
 var $author$project$Update$UserStartedNavigation = function (a) {
 	return {$: 'UserStartedNavigation', a: a};
 };
-var $author$project$View$startNavigationButton = function (prog) {
-	var _v0 = function () {
-		var _v1 = A2(
+var $author$project$Compile$goal = function (f) {
+	return A2($author$project$Compile$fact, '[Goal]\n', f);
+};
+var $author$project$Compile$compile = function (prog) {
+	return $author$project$Compile$props(prog.props) + ('\n\n' + $author$project$Compile$goal(prog.goal));
+};
+var $elm$core$Maybe$map2 = F3(
+	function (func, ma, mb) {
+		if (ma.$ === 'Nothing') {
+			return $elm$core$Maybe$Nothing;
+		} else {
+			var a = ma.a;
+			if (mb.$ === 'Nothing') {
+				return $elm$core$Maybe$Nothing;
+			} else {
+				var b = mb.a;
+				return $elm$core$Maybe$Just(
+					A2(func, a, b));
+			}
+		}
+	});
+var $author$project$Complete$complete = F2(
+	function (_v0, prog) {
+		var allowPropHoles = _v0.allowPropHoles;
+		var allowGoalHoles = _v0.allowGoalHoles;
+		return $elm$core$List$isEmpty(prog.props) ? $elm$core$Maybe$Nothing : A3(
+			$elm$core$Maybe$map2,
+			F2(
+				function (p, g) {
+					return {goal: g, props: p};
+				}),
+			$author$project$Util$sequence(
+				A2(
+					$elm$core$List$map,
+					$elm$core$Maybe$andThen(
+						$author$project$Complete$fact(allowPropHoles)),
+					prog.props)),
+			A2(
+				$elm$core$Maybe$andThen,
+				$author$project$Complete$fact(allowGoalHoles),
+				prog.goal));
+	});
+var $author$project$View$startNavigationButton = function (model) {
+	var attrs = function () {
+		var _v0 = A2(
 			$elm$core$Maybe$map,
 			$author$project$Compile$compile,
 			A2(
 				$author$project$Complete$complete,
-				{allowGoalHoles: false},
-				prog));
-		if (_v1.$ === 'Nothing') {
-			return _Utils_Tuple2(
+				{allowGoalHoles: true, allowPropHoles: true},
+				model.program));
+		if (_v0.$ === 'Just') {
+			var programSource = _v0.a;
+			return _List_fromArray(
+				[
+					$elm$html$Html$Events$onClick(
+					$author$project$Update$UserStartedNavigation(
+						{programSource: programSource}))
+				]);
+		} else {
+			return _List_fromArray(
+				[
+					$elm$html$Html$Attributes$disabled(true)
+				]);
+		}
+	}();
+	return A2(
+		$elm$html$Html$button,
+		A2(
+			$elm$core$List$cons,
+			$elm$html$Html$Attributes$class('right'),
+			attrs),
+		_List_fromArray(
+			[
+				$elm$html$Html$text('Continue')
+			]));
+};
+var $author$project$View$goalSpecification = function (model) {
+	var workflowComplete = function () {
+		var _v2 = A2($author$project$Util$at, 0, model.program.props);
+		if ((_v2.$ === 'Just') && (_v2.a.$ === 'Just')) {
+			return true;
+		} else {
+			return false;
+		}
+	}();
+	var maybeProp = $author$project$Util$joinMaybe(
+		$author$project$Util$asSingleton(model.program.props));
+	var description = function (mp) {
+		var _v1 = A2(
+			$elm$core$Maybe$andThen,
+			function (p) {
+				return p.sig.description;
+			},
+			mp);
+		if (_v1.$ === 'Just') {
+			var d = _v1.a;
+			return A2(
+				$author$project$View$markdown,
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$disabled(true)
+						$elm$html$Html$Attributes$class('goal-specification-info')
 					]),
+				d);
+		} else {
+			return $elm$html$Html$text('');
+		}
+	};
+	return {
+		body: _List_fromArray(
+			[
+				A2(
+				$author$project$View$pane,
+				true,
 				_List_fromArray(
 					[
 						A2(
-						$elm$html$Html$div,
+						$elm$html$Html$h2,
+						_List_Nil,
 						_List_fromArray(
 							[
-								$elm$html$Html$Attributes$class('subtitle')
-							]),
-						_List_fromArray(
-							[
-								$elm$html$Html$text('(Complete experimental workflow first)')
-							]))
-					]));
-		} else {
-			var programSource = _v1.a;
-			return _Utils_Tuple2(
+								$elm$html$Html$text('Experimental Workflow'),
+								A3(
+								$author$project$View$help,
+								model.activeHelp,
+								'experimental-workflow',
+								_List_fromArray(
+									[
+										$elm$html$Html$text('This is the assay that you ran for your experiment. It determines what kinds of analyses you can run.')
+									]))
+							])),
+						A5(
+						$author$project$View$factSelect,
+						model.library.props,
+						'Choose an assay…',
+						$author$project$Core$Prop(0),
+						maybeProp,
+						true),
+						description(maybeProp)
+					])),
+				A2(
+				$author$project$View$pane,
+				workflowComplete,
 				_List_fromArray(
 					[
-						$elm$html$Html$Events$onClick(
-						$author$project$Update$UserStartedNavigation(
-							{programSource: programSource}))
-					]),
-				_List_Nil);
-		}
-	}();
-	var attrs = _v0.a;
-	var extras = _v0.b;
-	return A2(
-		$elm$html$Html$button,
-		_Utils_ap(
+						A2(
+						$elm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$elm$html$Html$text('Goal of Experiment'),
+								A3(
+								$author$project$View$help,
+								model.activeHelp,
+								'goal',
+								_List_fromArray(
+									[
+										$elm$html$Html$text('This is the computational analysis you want to run on your data. It’s the reason for running the experiment.')
+									]))
+							])),
+						A5(
+						$author$project$View$factSelect,
+						A2(
+							$elm$core$List$filter,
+							function (_v0) {
+								var name = _v0.a;
+								return (!model.sound) || A2($elm$core$List$member, name, model.goalSuggestions);
+							},
+							model.library.types),
+						'Choose a goal…',
+						$author$project$Core$Goal,
+						model.program.goal,
+						workflowComplete),
+						description(model.program.goal)
+					]))
+			]),
+		footer: $elm$core$Maybe$Just(
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$id('start-navigating'),
-					$elm$html$Html$Attributes$class('standout-button')
-				]),
-			attrs),
-		A2(
-			$elm$core$List$cons,
-			$elm$html$Html$text('Start navigating'),
-			extras));
+					$author$project$View$startNavigationButton(model)
+				])),
+		header: _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$h1,
+				_List_Nil,
+				_List_fromArray(
+					[
+						$elm$html$Html$text('Control Panel')
+					]))
+			]),
+		key: '__init'
+	};
 };
+var $author$project$View$controlPanel = F2(
+	function (model, fraction) {
+		return A3(
+			$author$project$View$panel,
+			fraction,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$id('control-panel')
+				]),
+			function () {
+				var _v0 = model.pbnStatus;
+				if (_v0.$ === 'Nothing') {
+					return $author$project$View$goalSpecification(model);
+				} else {
+					var status = _v0.a;
+					return A4(
+						$author$project$View$choice,
+						model.sound,
+						A2(
+							$elm$core$Maybe$map,
+							function (phase) {
+								return phase.value;
+							},
+							A2(
+								$elm$core$Maybe$andThen,
+								function (goalFact) {
+									return goalFact.sig.phase;
+								},
+								model.program.goal)),
+						model.activeHelp,
+						status);
+				}
+			}());
+	});
+var $author$project$Update$UserMouseDownedHandle = {$: 'UserMouseDownedHandle'};
+var $elm$html$Html$Events$onMouseDown = function (msg) {
+	return A2(
+		$elm$html$Html$Events$on,
+		'mousedown',
+		$elm$json$Json$Decode$succeed(msg));
+};
+var $author$project$View$dragHandle = A2(
+	$elm$html$Html$div,
+	_List_fromArray(
+		[
+			$elm$html$Html$Attributes$id('drag-handle'),
+			$elm$html$Html$Events$onMouseDown($author$project$Update$UserMouseDownedHandle)
+		]),
+	_List_Nil);
+var $author$project$Model$inUserStudy = function (m) {
+	return !_Utils_eq(m.partid, $elm$core$Maybe$Nothing);
+};
+var $elm$html$Html$Attributes$download = function (fileName) {
+	return A2($elm$html$Html$Attributes$stringProperty, 'download', fileName);
+};
+var $elm$html$Html$Attributes$height = function (n) {
+	return A2(
+		_VirtualDom_attribute,
+		'height',
+		$elm$core$String$fromInt(n));
+};
+var $author$project$Version$stable = 'STABLE' === 'STABLE';
 var $elm$html$Html$Attributes$width = function (n) {
 	return A2(
 		_VirtualDom_attribute,
 		'width',
 		$elm$core$String$fromInt(n));
 };
-var $author$project$View$view = function (model) {
+var $author$project$View$mainMenuBar = function (overrideTitle) {
 	return A2(
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$id('root')
+				$elm$html$Html$Attributes$class('menu-bar')
 			]),
-		_List_fromArray(
-			[
-				A4(
-				$author$project$View$menuBar,
-				_List_Nil,
-				_List_fromArray(
+		function () {
+			if (overrideTitle.$ === 'Just') {
+				var title = overrideTitle.a;
+				return _List_fromArray(
 					[
 						A2(
-						$elm$html$Html$span,
-						_List_Nil,
+						$elm$html$Html$div,
 						_List_fromArray(
 							[
-								$elm$html$Html$text('🐝 '),
-								A2(
-								$elm$html$Html$b,
-								_List_Nil,
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$a,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$href('https://honeybee-lang.org')
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Honeybee')
-											]))
-									])),
-								$elm$html$Html$text(' (homepage)')
-							])),
-						A2(
-						$elm$html$Html$span,
-						_List_Nil,
+								$elm$html$Html$Attributes$class('menu-bar-center')
+							]),
 						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$img,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$src('assets/zulip-icon-circle.svg'),
-										$elm$html$Html$Attributes$width(20),
-										$elm$html$Html$Attributes$height(20)
-									]),
-								_List_Nil),
-								$elm$html$Html$text(' '),
-								A2(
-								$elm$html$Html$b,
-								_List_Nil,
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$a,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$href('https://chat.honeybee-lang.org')
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Zulip')
-											]))
-									])),
-								$elm$html$Html$text(' (say hi, ask for help)')
-							])),
-						A2(
-						$elm$html$Html$span,
-						_List_Nil,
-						_List_fromArray(
-							[
-								$elm$html$Html$text('📓 '),
-								A2(
-								$elm$html$Html$b,
-								_List_Nil,
-								_List_fromArray(
-									[
-										A2(
-										$elm$html$Html$a,
-										_List_fromArray(
-											[
-												$elm$html$Html$Attributes$href('hb-bio.sh'),
-												$elm$html$Html$Attributes$download('hb-bio.sh')
-											]),
-										_List_fromArray(
-											[
-												$elm$html$Html$text('Download notebook launcher')
-											]))
-									]))
-							]))
-					]),
-				_List_Nil,
-				_List_fromArray(
+							[title]))
+					]);
+			} else {
+				return _List_fromArray(
 					[
 						A2(
-						$elm$html$Html$span,
+						$elm$html$Html$div,
 						_List_fromArray(
 							[
-								$elm$html$Html$Attributes$class('version-number')
+								$elm$html$Html$Attributes$class('menu-bar-left')
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(' build ' + $author$project$Version$build),
-								(!$author$project$Version$stable) ? A2(
+								A2(
 								$elm$html$Html$span,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('unstable-indicator')
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text(' UNSTABLE')
-									])) : $elm$html$Html$text('')
-							]))
-					])),
-				A3(
-				$author$project$View$pane,
-				_List_Nil,
-				A2(
-					$author$project$View$paneHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$i,
-							_List_fromArray(
-								[$author$project$View$circled]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('i')
-								])),
-							$elm$html$Html$text('Getting Started')
-						])),
-				_List_fromArray(
-					[
-						A2(
-						$elm$html$Html$p,
-						_List_Nil,
-						_List_fromArray(
-							[
-								$elm$html$Html$text('Honeybee is a programming tool you can use to help you write Python code to analyze experimental data. It works in two steps:')
-							])),
-						A2(
-						$elm$html$Html$ol,
-						_List_Nil,
-						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$li,
 								_List_Nil,
 								_List_fromArray(
 									[
-										$elm$html$Html$text('First, you write down your experimental workflow and goal.')
-									])),
-								A2(
-								$elm$html$Html$li,
-								_List_Nil,
-								_List_fromArray(
-									[
-										$elm$html$Html$text('Then, Honeybee helps you work '),
+										$elm$html$Html$text('🐝 '),
 										A2(
 										$elm$html$Html$b,
 										_List_Nil,
 										_List_fromArray(
 											[
-												$elm$html$Html$text('backward')
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$href('https://honeybee-lang.org')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Honeybee')
+													]))
 											])),
-										$elm$html$Html$text(' from your goal to write a program to analyze your experimental data.')
+										$elm$html$Html$text(' (homepage)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_Nil,
+								_List_fromArray(
+									[
+										A2(
+										$elm$html$Html$img,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$src('assets/zulip-icon-circle.svg'),
+												$elm$html$Html$Attributes$width(20),
+												$elm$html$Html$Attributes$height(20)
+											]),
+										_List_Nil),
+										$elm$html$Html$text(' '),
+										A2(
+										$elm$html$Html$b,
+										_List_Nil,
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$href('https://chat.honeybee-lang.org')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Zulip')
+													]))
+											])),
+										$elm$html$Html$text(' (say hi, ask for help)')
+									])),
+								A2(
+								$elm$html$Html$span,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('📓 '),
+										A2(
+										$elm$html$Html$b,
+										_List_Nil,
+										_List_fromArray(
+											[
+												A2(
+												$elm$html$Html$a,
+												_List_fromArray(
+													[
+														$elm$html$Html$Attributes$href('launch-notebook.sh'),
+														$elm$html$Html$Attributes$download('launch-notebook.sh')
+													]),
+												_List_fromArray(
+													[
+														$elm$html$Html$text('Download notebook launcher')
+													]))
+											]))
 									]))
 							])),
 						A2(
-						$elm$html$Html$p,
-						_List_Nil,
+						$elm$html$Html$div,
 						_List_fromArray(
 							[
-								$elm$html$Html$text('Once you finish the first step (filling out the details of your experiment), the next step (navigating to an analysis program) works like this:')
-							])),
-						A2(
-						$elm$html$Html$img,
-						_List_fromArray(
-							[
-								$elm$html$Html$Attributes$src('assets/navigation-overview.png')
+								$elm$html$Html$Attributes$class('menu-bar-right')
 							]),
-						_List_Nil),
-						A2(
-						$elm$html$Html$p,
-						_List_Nil,
 						_List_fromArray(
 							[
-								$elm$html$Html$text('You’ll keep working backward until there are no steps left.')
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('version-number')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text(' build ' + $author$project$Version$build),
+										(!$author$project$Version$stable) ? A2(
+										$elm$html$Html$span,
+										_List_fromArray(
+											[
+												$elm$html$Html$Attributes$class('unstable-indicator')
+											]),
+										_List_fromArray(
+											[
+												$elm$html$Html$text(' UNSTABLE')
+											])) : $elm$html$Html$text('')
+									]))
 							]))
-					])),
-				A3(
-				$author$project$View$pane,
-				_List_Nil,
+					]);
+			}
+		}());
+};
+var $elm$html$Html$main_ = _VirtualDom_node('main');
+var $elm$html$Html$u = _VirtualDom_node('u');
+var $author$project$View$view = function (model) {
+	return A2(
+		$elm$html$Html$div,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$id('root'),
 				A2(
-					$author$project$View$paneHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$span,
-							_List_fromArray(
-								[$author$project$View$circled]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('1')
-								])),
-							A2(
-							$elm$html$Html$span,
-							_List_Nil,
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Experimental Workflow')
-								]))
-						])),
-				_Utils_ap(
-					A2($author$project$View$program, model, model.program),
-					_List_fromArray(
-						[
-							$author$project$View$startNavigationButton(model.program)
-						]))),
-				A3(
-				$author$project$View$pane,
+				$elm$html$Html$Attributes$style,
+				'user-select',
+				function () {
+					var _v0 = model.dragHandleState;
+					if (_v0.$ === 'Static') {
+						return 'auto';
+					} else {
+						return 'none';
+					}
+				}()),
+				$elm$html$Html$Attributes$classList(
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$id('navigation-pane'),
-						$elm$html$Html$Attributes$classList(
+						_Utils_Tuple2('sound', model.sound),
+						_Utils_Tuple2(
+						'in-user-study',
+						$author$project$Model$inUserStudy(model))
+					]))
+			]),
+		_List_fromArray(
+			[
+				$author$project$View$mainMenuBar(
+				$author$project$Model$inUserStudy(model) ? $elm$core$Maybe$Just(
+					model.sound ? A2(
+						$elm$html$Html$b,
+						_List_Nil,
 						_List_fromArray(
 							[
-								_Utils_Tuple2(
-								'pane-inactive',
-								_Utils_eq(model.pbnStatus, $elm$core$Maybe$Nothing))
-							]))
-					]),
+								A2(
+								$elm$html$Html$u,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Safe')
+									])),
+								$elm$html$Html$text(' Choices Only')
+							])) : A2(
+						$elm$html$Html$b,
+						_List_Nil,
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$u,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Unrestricted')
+									])),
+								$elm$html$Html$text(' Choices')
+							]))) : $elm$core$Maybe$Nothing),
 				A2(
-					$author$project$View$paneHeading,
-					_List_Nil,
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$span,
-							_List_fromArray(
-								[$author$project$View$circled]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('2')
-								])),
-							A2(
-							$elm$html$Html$span,
-							_List_Nil,
-							_List_fromArray(
-								[
-									$elm$html$Html$text('Navigation')
-								]))
-						])),
-				$author$project$View$pbnStatus(model.pbnStatus))
+				$elm$html$Html$main_,
+				_List_Nil,
+				_List_fromArray(
+					[
+						A2(
+						$author$project$View$codePanel,
+						model,
+						$author$project$Model$toFraction(model.dragHandleState)),
+						$author$project$View$dragHandle,
+						A2(
+						$author$project$View$controlPanel,
+						model,
+						1 - $author$project$Model$toFraction(model.dragHandleState))
+					]))
 			]));
 };
 var $elm$core$Result$withDefault = F2(
@@ -9120,16 +11176,34 @@ var $elm$core$Result$withDefault = F2(
 var $author$project$Main$main = $elm$browser$Browser$element(
 	{
 		init: function (v) {
-			return _Utils_Tuple2(
-				$author$project$Model$init(
-					A2(
+			return $author$project$Model$init(
+				{
+					library: A2(
 						$elm$core$Result$withDefault,
 						{props: _List_Nil, types: _List_Nil},
 						A2(
 							$elm$core$Result$mapError,
-							$elm$core$Debug$log('error'),
-							A2($elm$json$Json$Decode$decodeValue, $author$project$Incoming$library, v)))),
-				$elm$core$Platform$Cmd$none);
+							$elm$core$Debug$log('\'library\' decode error'),
+							A2(
+								$elm$json$Json$Decode$decodeValue,
+								A2($elm$json$Json$Decode$field, 'library', $author$project$Incoming$library),
+								v))),
+					partid: $elm$core$Result$toMaybe(
+						A2(
+							$elm$json$Json$Decode$decodeValue,
+							A2($elm$json$Json$Decode$field, 'partid', $elm$json$Json$Decode$string),
+							v)),
+					sound: A2(
+						$elm$core$Result$withDefault,
+						true,
+						A2(
+							$elm$core$Result$mapError,
+							$elm$core$Debug$log('\'sound\' decode error'),
+							A2(
+								$elm$json$Json$Decode$decodeValue,
+								A2($elm$json$Json$Decode$field, 'sound', $elm$json$Json$Decode$bool),
+								v)))
+				});
 		},
 		subscriptions: $author$project$Update$subscriptions,
 		update: $author$project$Update$update,
