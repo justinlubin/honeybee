@@ -5,5 +5,5 @@ args = {}
 # args.comparison_sheet = ""
 
 [Goal]
-name = "DifferentialGeneExpression"
+name = "DifferentiallyExpressedGeneClusters"
 args = {}
