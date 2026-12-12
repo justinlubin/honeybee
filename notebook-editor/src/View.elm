@@ -877,7 +877,8 @@ functionChoice ctx fc =
                                 Nothing ->
                                     text ""
                             , if List.length fc.metadataChoices > 1 then
-                                text "TODO"
+                                text ""
+                                -- shown in unrestricted choices
 
                               else
                                 text ""
